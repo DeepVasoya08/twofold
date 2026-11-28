@@ -81,6 +81,9 @@ everything from one origin, so there is no CORS and the CSP's `connect-src` need
     out as it's read, so the browser can show it before the rest arrive), metadata updates,
     deletes, albums (`POST /albums`, `PUT /albums/:id` to replace an album's sealed title,
     `DELETE /albums/:id`, which keeps its photos), and `DELETE /api/space` to wipe a space.
+    A photo deleted by someone other than whoever uploaded it leaves a refund, which the
+    uploader's apps take with `POST /refunds` each time they list the library (see
+    [security.md](security.md#who-gets-storage-back)).
     Shared albums: `PUT /albums/:id/shared` (the title sealed under the album's own key),
     `DELETE /albums/:id/shared` (owner only: stops sharing with everyone), and
     `GET /albums/:id/items`, `PUT` and `DELETE /albums/:id/items/:photo` (which photos the
@@ -94,7 +97,8 @@ everything from one origin, so there is no CORS and the CSP's `connect-src` need
     albums) and `/pending-invites` (invites
     this space has in progress, on either side: list, add, replace, remove). `DELETE /membership` lets a
     member leave. A token given one album only reaches `GET /photos`, `/albums`, `/thumbs`,
-    `/photos/:id/:part` (that album's listed photos) and `DELETE /membership`. See
+    `/photos/:id/:part` (that album's listed photos), `POST /refunds` and
+    `DELETE /membership`. See
     [security.md](security.md#photo-storage).
   - `/api/invites/*`: the invite rendezvous. The inviter creates an invite and drives it by
     a private handle (`GET /:handle`, `/reveal`, `/grant`, `DELETE`); the joiner drives it

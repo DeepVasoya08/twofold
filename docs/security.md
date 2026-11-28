@@ -125,9 +125,8 @@ checksum). It is already uniformly random, so its `master` is a keyed BLAKE2b
   current total can be matched against the sizes of spaces (500 MB = 300 + 200) and so show
   which spaces, including a private one, belong to an account. Deepu chose an exact per-account cap over a
   per-space one knowing this. Uploads are charged to the uploading account when they start,
-  and deleted photos are given back to the account that deletes them (storage doesn't know
-  who uploaded them), so a member deleting an owner's photo frees the member's quota, not
-  the owner's.
+  and a deleted photo's storage goes back to the account that uploaded it, whoever deletes
+  it, without the database keeping who that is ([below](#who-gets-storage-back)).
 - **What lands in the database is limited per account and per day.** Files count against
   storage, but sealed records, search and face data and invites live in D1, which is far
   smaller than R2 and serves everyone, and spaces are unlimited (any token opens one). So
@@ -208,6 +207,54 @@ What's left:
   database or the photo bucket, because nothing there says which spaces are whose. After a
   rewind, a total still counts photos uploaded after the restore point
   ([backups.md](backups.md#restore)).
+
+### Who gets storage back
+
+An upload counts against the account that uploads it, wherever it goes: its own library,
+a library shared with it, or an album someone shared with it to add to. When the photo is
+deleted, its storage goes back to that account, whoever deletes it. Storage isn't linked to
+accounts, so the server has to know who uploaded a photo without keeping it.
+
+Each new photo gets a refund tag (`refund_tag` on `photos`): an HMAC of its id keyed with
+the token the upload came with (`refundTagger` in `packages/crypto/src/webcrypto.ts`). That
+is the space's own token for the owner, and a member's own share token for a member. A
+phone's upload-only backup is the owner's and starts without one; the owner's device takes
+the owner's tag for it as it seals it again. The database keeps no token, only each one's
+SHA-256, so from the database a tag can't be made, matched to anyone, or matched to another
+photo's tag: every tag looks random, two photos from one person included.
+
+When a photo is deleted, the server makes the tag again with the token of the request
+deleting it:
+
+- **If it matches** (or the photo has no tag and the request is the owner's), the uploader
+  is deleting it, and the storage goes straight back to their account.
+- **Otherwise it becomes a refund** (`refunds`: the space, the photo id, its tag and its
+  size), in the same batch that deletes the photo, so a photo deleted twice at once makes
+  one refund or one direct return, never both. The uploader's apps take their refunds each
+  time they list that library (`POST /api/space/refunds`): the server looks through a page
+  of 500 of the space's refunds, takes those whose tags the request's token makes, and gives
+  their storage to the account signed in. A refund is deleted as it is taken, so it is taken
+  once. Nothing anyone sees changes, so the space's stamp stays.
+
+An upload abandoned for a day is cleared by the next upload to its space in the same way.
+Wiping a space (the owner's `DELETE /api/space`) gives the owner back their own photos and
+the refunds owed to them, and deletes every other refund along with the space.
+
+What's left:
+
+- **Someone who can't reach a library anymore can't take back what's owed there.** Refunds
+  are taken with the token the upload came with, so once a member leaves, is removed, or the
+  library is deleted (wiped, or with its owner's account), what they uploaded there stays
+  counted against them. Photos they added that are still in the library keep counting too,
+  as before: they are still stored.
+- **Photos from before this change have no tag** and count as the owner's: when one is
+  deleted, its storage goes to the owner, whoever uploaded it.
+- **A live server sees who uploads and deletes what**, as it always has (it charges the
+  uploading account when an upload starts). It just doesn't keep it.
+- **Refunds wait in the database until taken**, with their sizes, as the photos' rows did,
+  and nothing more. A claim's answer only says where the next page starts, which tells
+  someone given one album no more than that the space has had over 500 photos deleted by
+  someone other than whoever added them.
 
 ## Photo storage
 
@@ -457,7 +504,8 @@ token limited to that album and **the album's own key**, never the space's recor
   `sealed_for_album`. The owner's device (or a library member who may edit) opens it with the
   album key, seals it again under the records key and saves it, which clears the mark, so
   it stays readable after the album stops being shared. Stopping sharing and deleting the
-  album wait for that first. Its storage counts toward the account that uploaded it.
+  album wait for that first. Its storage counts toward the account that uploaded it, and
+  goes back to it when the photo is deleted ([above](#who-gets-storage-back)).
 - **Taking a photo out.** When an album member takes a photo out, the server unlists it at
   once and keeps the album and photo ids in `album_removed`. The owner's device sees them in
   `GET /albums` (`removed`), takes the album out of the photo's own sealed metadata (which

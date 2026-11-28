@@ -157,6 +157,90 @@ test('sharing a library with add and edit, joined by pasting the invite link', a
   await expect(bob.getByText(/You can view, add and change its photos/)).toBeVisible();
 });
 
+test('a photo someone added to your library, deleted by you, goes back to their storage', async ({
+  browser,
+}) => {
+  // Two sign-ups and two unlocks, each hashing a password: slow on a busy machine.
+  test.setTimeout(150_000);
+  const alice = await (await browser.newContext()).newPage();
+  const bob = await (await browser.newContext()).newPage();
+  const [alices, bobs] = distinctPhotos(2);
+  /** The account's storage total, as the server gives it when unlocking asks again. */
+  const usedAfterUnlock = async (page: Page) => {
+    await lock(page);
+    const answer = page.waitForResponse(
+      (response) => new URL(response.url()).pathname === '/api/account/storage',
+    );
+    await unlockWith(page, MAIN_PASSWORD);
+    return ((await (await answer).json()) as { used: number }).used;
+  };
+
+  // Alice has a photo of her own and an empty album, and lets Bob add and edit.
+  await signUp(alice, freshEmail(), MAIN_PASSWORD, 'Alice');
+  await uploadPhotos(alice, 1, [alices ?? Buffer.alloc(0)]);
+  await expect(alice.getByText('1 photo added to your vault')).toBeVisible();
+  await goTo(alice, 'Albums');
+  await alice.getByRole('button', { name: 'New album' }).click();
+  await alice.getByLabel('Album name').fill('Porto');
+  await alice.getByRole('button', { name: 'Create album' }).click();
+  await expect(alice.getByRole('heading', { level: 1, name: 'Porto' })).toBeVisible();
+  await signUp(bob, freshEmail(), MAIN_PASSWORD, 'Bob');
+  await goTo(alice, 'Settings');
+  await alice.getByRole('button', { name: 'Invite', exact: true }).click();
+  await alice.getByRole('radio', { name: /Add and edit/ }).check();
+  const code = alice.getByTestId('invite-code');
+  await expect(code).toHaveText(/^TWO-[A-Z0-9]{4}-[A-Z0-9]{4}$/);
+  await goTo(bob, 'Settings');
+  await bob.getByRole('button', { name: 'Enter code' }).click();
+  await bob.getByLabel('Invite code').fill((await code.textContent()) ?? '');
+  await bob.getByRole('button', { name: 'Join' }).click();
+  await expect(alice.getByText('Bob wants to join')).toBeVisible();
+  await alice.getByRole('button', { name: 'They match, share' }).click();
+  await expect(bob.getByText('You joined Alice’s library')).toBeVisible();
+
+  // Bob adds a photo to Alice's album: it's stored in her library, and counts against his
+  // storage, not hers.
+  await goTo(bob, 'Albums');
+  await bob.getByRole('link', { name: /Porto/ }).click();
+  await bob.getByRole('button', { name: 'Add photos' }).click();
+  const added = bob.getByRole('dialog', { name: 'Add photos' });
+  await added.getByLabel('Choose photos or files').setInputFiles({
+    name: 'bob.png',
+    mimeType: 'image/png',
+    buffer: bobs ?? Buffer.alloc(0),
+  });
+  await added.getByRole('button', { name: 'Done' }).click();
+  await expect(decryptedTiles(bob)).toHaveCount(1);
+  expect(await usedAfterUnlock(bob)).toBeGreaterThan(0);
+  const alicesOwn = await usedAfterUnlock(alice);
+  expect(alicesOwn).toBeGreaterThan(0);
+
+  // Alice deletes it for good.
+  await goTo(alice, 'Albums');
+  await alice.getByRole('link', { name: /Porto/ }).click();
+  await expect(decryptedTiles(alice)).toHaveCount(1);
+  await decryptedTiles(alice).first().click();
+  await alice.getByRole('button', { name: 'Delete' }).click();
+  await alice
+    .getByRole('dialog', { name: 'Delete this photo?' })
+    .getByRole('button', { name: 'Delete' })
+    .click();
+  await expect(alice.getByText('Moved to Recently deleted')).toBeVisible();
+  await alice.keyboard.press('Escape');
+  await goTo(alice, 'Recently deleted');
+  await alice.getByRole('button', { name: 'Empty' }).click();
+  await alice
+    .getByRole('dialog', { name: 'Empty Recently deleted?' })
+    .getByRole('button', { name: 'Delete for good' })
+    .click();
+  await expect(alice.getByText('1 photo deleted for good')).toBeVisible();
+
+  // Its storage doesn't go to Alice, who didn't add it...
+  expect(await usedAfterUnlock(alice)).toBe(alicesOwn);
+  // ...but back to Bob, once his app opens Alice's library again.
+  await expect.poll(() => usedAfterUnlock(bob), { timeout: 30_000 }).toBe(0);
+});
+
 test('a wrong or mistyped invite code is refused', async ({ page }) => {
   await signUp(page);
   await goTo(page, 'Settings');

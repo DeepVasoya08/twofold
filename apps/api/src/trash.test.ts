@@ -141,6 +141,7 @@ describe('Recently deleted', () => {
       'trashed',
       'sealed_for_owner',
       'sealed_for_album',
+      'refund_tag',
     ]);
   });
 

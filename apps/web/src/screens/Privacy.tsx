@@ -85,7 +85,9 @@ export function Privacy() {
       <h3>Your encrypted files</h3>
       <p>
         We store the encrypted photos and previews you upload, under random names, along with their
-        sizes and when they were uploaded.
+        sizes and when they were uploaded. Each also gets a tag that only your access to that
+        library can make again, so that when someone else deletes a photo you added, its storage
+        comes back to you. The tag doesn’t say who you are.
       </p>
       <h3>Face grouping</h3>
       <p>

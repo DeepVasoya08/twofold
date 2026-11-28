@@ -10,7 +10,10 @@ import {
   loginVerifier,
   newEmailCode,
   newSessionToken,
+  randomBytes,
+  refundTagger,
   sessionTokenHash,
+  sha256,
   toBase64Url,
 } from './webcrypto';
 
@@ -127,5 +130,37 @@ describe('decoySalt', () => {
     expect(await decoySalt(secret, 'sam@example.com', 16)).not.toBe(first);
     expect(await decoySalt('b'.repeat(44), 'kim@example.com', 16)).not.toBe(first);
     expect(fromBase64Url(first)).toHaveLength(16);
+  });
+});
+
+describe('refundTagger', () => {
+  // As long as a space token.
+  const token = randomBytes(16);
+  const id = toBase64Url(randomBytes(16));
+
+  it('tags a photo the same way each time for the same token', async () => {
+    const tag = await (await refundTagger(token))(id);
+    expect(await (await refundTagger(new Uint8Array(token)))(id)).toBe(tag);
+    expect(fromBase64Url(tag)).toHaveLength(32);
+  });
+
+  it('gives another token, another photo or a changed token another tag', async () => {
+    const tag = await (await refundTagger(token))(id);
+    expect(await (await refundTagger(randomBytes(16)))(id)).not.toBe(tag);
+    expect(await (await refundTagger(token))(toBase64Url(randomBytes(16)))).not.toBe(tag);
+    const flipped = new Uint8Array(token);
+    flipped[0] = (flipped[0] ?? 0) ^ 1;
+    expect(await (await refundTagger(flipped))(id)).not.toBe(tag);
+  });
+
+  it('can’t be made from what the database keeps of the token', async () => {
+    const stored = await sha256(token);
+    const tag = await (await refundTagger(token))(id);
+    expect(await (await refundTagger(stored))(id)).not.toBe(tag);
+    expect(tag).not.toBe(toBase64Url(stored));
+  });
+
+  it('refuses a short token', async () => {
+    await expect(refundTagger(randomBytes(15))).rejects.toThrow();
   });
 });

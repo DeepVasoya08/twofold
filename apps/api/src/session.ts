@@ -27,6 +27,8 @@ export interface AppEnv {
     /** SHA-256 of this request's session token. */
     session: string;
     space: string;
+    /** The token this request reached the space with, which tags what it uploads. */
+    spaceToken: Uint8Array;
     member: string | null;
     album: string | null;
     /**

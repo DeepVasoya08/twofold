@@ -140,3 +140,34 @@ export async function decoySalt(secret: string, email: string, length: number): 
   const mac = await hmacSha256(secret, `arcafold decoy salt\n${email}`);
   return toBase64Url(mac.slice(0, length));
 }
+
+/** The shortest token accepted for tagging uploads (space tokens are 16 random bytes). */
+export const REFUND_TOKEN_MIN_BYTES = 16;
+
+/**
+ * Tags each upload with whoever made it, so that its storage can go back to them when
+ * someone else deletes it (docs/security.md#who-gets-storage-back). Returns what gives a
+ * photo's tag: an HMAC of its id, keyed with the token the request came with (the space's
+ * own, a member's or a phone's). Only a request with that same token makes the same tag
+ * again. The database keeps no token, only each one's SHA-256, so a copy of it can't tell
+ * whose a tag is, nor that two photos came from the same person.
+ */
+export async function refundTagger(
+  token: Uint8Array,
+): Promise<(photoId: string) => Promise<string>> {
+  if (token.length < REFUND_TOKEN_MIN_BYTES) throw new Error('The token is too short.');
+  const encoder = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    'raw',
+    new Uint8Array(token),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign'],
+  );
+  return async (photoId) =>
+    toBase64Url(
+      new Uint8Array(
+        await crypto.subtle.sign('HMAC', key, encoder.encode(`arcafold refund tag\n${photoId}`)),
+      ),
+    );
+}
