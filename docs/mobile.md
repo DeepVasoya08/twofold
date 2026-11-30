@@ -19,8 +19,10 @@ or a native module.
 - Over-the-air updates are off (`updates.enabled: false`): every change ships as a new build.
 - Icons are drawn from the web app's mark by `scripts/make_icons.py`.
 - Signing in (`src/session/`): sign-in, sign-up with the recovery key, and the unlock screen
-  use the shared account code, so the same single password field opens either space. Keys
-  live in memory only. The session cookie is kept across launches (`session/kept-session.ts`,
+  use the shared account code, so the same single password field opens either space. The
+  unlock box and the move sheet are kept out of Android's autofill (`KEEP_FROM_AUTOFILL` in
+  `session/forms.ts`), so no password manager offers to save the private password typed
+  there; sign-in still offers autofill. Keys live in memory only. The session cookie is kept across launches (`session/kept-session.ts`,
   `expo-secure-store`, encrypted with a keystore key), so a closed app opens at the lock
   screen, after checking the session is still good; signed out from another device meanwhile,
   it opens at sign-in. Signing out forgets it. The last email that signed in is kept in the
@@ -110,10 +112,14 @@ or a native module.
   notification and a partial wake lock while any photo is on its way
   (`library/background-uploads.ts`). When the last one is in and Arcafold isn't on screen, a
   notification says how many were added (it asks for the notification permission after the
-  first pick, from Android 13). Notifications give counts only, never names, and read the
-  same whichever space the photos went to. If the app locks mid-upload, the photos already
-  added still finish with the keys they started with, which are then dropped; they show at
-  the next unlock. Only photos for now, no videos or other files.
+  first pick, from Android 13). Notifications give counts only, never names. If the app
+  locks mid-upload, the main library's photos already added still finish with the keys they
+  started with, which are then dropped; they show at the next unlock. The private space's
+  stop at the lock instead, and never get the notice at the end (`library/close-uploads.ts`):
+  that notice stays after the lock, and a main library without those photos would give the
+  private space away. Its upload card says to keep Arcafold open until they're in (a photo
+  already being sent as it locks lands quietly and shows at its next opening). Only photos
+  for now, no videos or other files.
 - Fingerprint and face unlock (`session/biometric.ts`, `expo-secure-store`), for the main
   library only. After the main password opens the library, the app offers it once ("Not now"
   isn't asked again). Turning it on keeps the main password's secret (what Argon2id makes of

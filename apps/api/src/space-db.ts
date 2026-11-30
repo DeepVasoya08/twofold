@@ -276,15 +276,25 @@ export async function countAlbums(db: D1Database, space: string): Promise<number
   return row?.count ?? 0;
 }
 
-/** Returns false if the id is taken (in any space). */
+/**
+ * Adds an album, unless the space already has `cap` (counted in the same statement, so
+ * requests at the same moment can't pass it). Returns false if the id is taken (in any
+ * space) or the cap is reached.
+ */
 export async function insertAlbum(
   db: D1Database,
   space: string,
   album: StoredAlbum,
+  cap: number,
 ): Promise<boolean> {
   const result = await db
-    .prepare('INSERT INTO albums (id, space, meta) VALUES (?, ?, ?) ON CONFLICT (id) DO NOTHING')
-    .bind(album.id, space, album.meta)
+    .prepare(
+      `INSERT INTO albums (id, space, meta)
+       SELECT ?1, ?2, ?3
+        WHERE (SELECT COUNT(*) FROM albums WHERE space = ?2) < ?4
+       ON CONFLICT (id) DO NOTHING`,
+    )
+    .bind(album.id, space, album.meta, cap)
     .run();
   return result.meta.changes === 1;
 }
@@ -304,9 +314,20 @@ export async function updateAlbumMeta(
 }
 
 /** Deletes one album; its photos stay. Returns false if it isn't in the space. */
-export async function deleteAlbum(db: D1Database, space: string, id: string): Promise<boolean> {
+/**
+ * Deletes an album. With `unsharedOnly`, only while it isn't shared: deleting a shared album
+ * also stops its sharing, which is the owner's to do.
+ */
+export async function deleteAlbum(
+  db: D1Database,
+  space: string,
+  id: string,
+  unsharedOnly = false,
+): Promise<boolean> {
   const result = await db
-    .prepare('DELETE FROM albums WHERE id = ? AND space = ?')
+    .prepare(
+      `DELETE FROM albums WHERE id = ? AND space = ?${unsharedOnly ? ' AND shared_meta IS NULL' : ''}`,
+    )
     .bind(id, space)
     .run();
   return result.meta.changes === 1;
