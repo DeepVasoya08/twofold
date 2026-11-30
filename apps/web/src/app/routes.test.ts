@@ -121,8 +121,9 @@ describe('photo context', () => {
   it('matches a smart album, and round-trips its photo context', () => {
     expect(matchRoute(paths.smartAlbum('s 1'))).toEqual({ name: 'smart-album', albumId: 's 1' });
     const opened = paths.photo('p1', { kind: 'smart', albumId: 's1' });
-    expect(opened).toMatch(/\?from=smart:[A-Za-z0-9_-]{22}$/);
-    expect(opened).not.toContain('s1');
+    // Both the photo and the smart album are named by random names, never by their ids. (A
+    // check that the address doesn't contain 's1' would fail whenever a random name did.)
+    expect(opened).toMatch(/^\/photos\/[A-Za-z0-9_-]{22}\?from=smart:[A-Za-z0-9_-]{22}$/);
     expect(parsePhotoContext(opened.slice(opened.indexOf('?')))).toEqual({
       kind: 'smart',
       albumId: 's1',
