@@ -10,12 +10,16 @@ non-negotiable; this document is the threat model and key design as they stand.
   The API imports only `@arcafold/crypto/webcrypto`, which never loads libsodium.
 - The web app and the API share one origin (a single Worker), so there is no CORS
   surface and `'self'` in `connect-src` covers API calls. The only other hosts the app may
-  connect to are Google's Photos Picker API (`photospicker.googleapis.com`) and the host
-  picked photos download from (`*.googleusercontent.com`), for Connect Google Photos.
+  connect to are Google's Photos Picker API (`photospicker.googleapis.com`), the host
+  picked photos download from (`*.googleusercontent.com`) and Google's token revocation
+  (`oauth2.googleapis.com`), for Connect Google Photos.
 - The web app ships a strict Content-Security-Policy and related headers via
   `apps/web/public/_headers` (Workers Static Assets). `'wasm-unsafe-eval'` is allowed so
   libsodium's WebAssembly can load. libsodium is loaded on first use, not on the welcome page.
   `Strict-Transport-Security` makes browsers use HTTPS only, ahead of a custom domain.
+  `apps/web/src/headers.test.ts` keeps `script-src` to the app's own files, with no inline
+  code or `eval`, so a script added to the pages on the way (Cloudflare's Web Analytics beacon
+  or its JavaScript Detections, if switched on) can't run.
 - API responses get their own, stricter headers (`default-src 'none'`, `X-Frame-Options:
 DENY`, `no-referrer`, `nosniff`, `Cache-Control: no-store`) in `apps/api/src/app.ts`.
 - CI runs `pnpm audit --audit-level high` on every PR and push to `main`. An advisory with
@@ -302,8 +306,12 @@ other accounts; see [Sharing](#sharing).
   only the photos the person picks). Google sends the access token back in the URL fragment
   of `/import/google/done`, which never reaches a server; that page passes it to the app over
   a same-origin `BroadcastChannel`, checked against a random `state`, wipes it from the
-  address bar and closes. The token is kept in memory only, never logged or stored, and
-  forgotten when the import ends or the vault locks. Each picked photo downloads from Google
+  address bar and closes. The token is kept in memory only, never logged or stored. The
+  browser may still keep that address, token and all, in its history, so the app signs out
+  of Google (ends the Picker session, then revokes the token at
+  `oauth2.googleapis.com/revoke`) as soon as it no longer needs it: when the import ends,
+  when picking is cancelled or fails, and when the vault locks. A token that can't be
+  revoked runs out within the hour. Each picked photo downloads from Google
   straight into the browser and goes through the same encryption as an upload; Arcafold's
   server never sees the photos or the Google account.
 - **Fingerprints.** Each new photo's sealed record also holds `fp`, a keyed BLAKE2b hash
@@ -447,7 +455,10 @@ under). It never gets the space key or the space id.
   device that can share files, through the system share sheet. Those copies are not
   encrypted, and the dialog says so before anything is saved. File names come from when
   each photo was taken and the zip is called `Arcafold <date>.zip`, so neither names the
-  space or album. Download links are temporary object URLs, revoked after a few seconds.
+  space or album. A file (not a photo) keeps its own name, which anyone who can add to a
+  shared folder chooses, so it is cleaned when its record is opened and again when a copy
+  is named (`cleanFileName`: no folders, `..` or control characters), and the phone's saver
+  refuses any name that would land outside its folder. Download links are temporary object URLs, revoked after a few seconds.
   Closing the download dialog keeps the download (and its decrypted copies) in memory so
   it can finish in the background; they're dropped once saved, when the download is
   cancelled, or when the vault locks.
@@ -472,6 +483,11 @@ under). It never gets the space key or the space id.
   sealed metadata, so the owner (and other members) see "Added by" without the server
   learning it. Photos from a joined library appear in the joiner's open space, marked with
   the owner's name, and can't be moved to the joiner's other space.
+- **Your own ids win.** A joined library, album or folder lists its albums and folders in
+  records its owner seals, so it could name one of yours. The joiner's device leaves out
+  any entry with an id of its own albums or folders, with any folder listed inside one, and
+  keeps a share's photos out of its own albums. What you add to, make in or rename in your
+  own album or folder stays in your own space, sealed under your keys.
 - **Stopping.** The owner removes a member (`DELETE /api/space/members/:id`) and that share
   token stops working at once; a member can also leave (`DELETE /api/space/membership`).
   Deleting an account leaves the libraries its reachable spaces joined, and wiping a space
@@ -561,7 +577,11 @@ the same View only or Add and edit.
   device (or a library member who can edit) checks each change against the folder as it
   is (it must stay inside the shared folder, a new folder's id must be new, a folder can't
   go inside itself, and the shared folder itself can't be renamed, moved or deleted), makes
-  it in its own records, and tells the server to forget it. Folder changes are made before
+  it in its own records, and tells the server to forget it. "New" is checked on the device,
+  not taken from the server's answer: a new folder whose id is already in use in the space
+  (an album or folder row, a photo, or an album a photo is filed in) is dropped, so neither a
+  member nor the server can file one of the owner's other folders or albums, or a change
+  played again, into the shared folder. Folder changes are made before
   files open, so a file put in a new folder finds it. A change that no longer makes sense,
   or doesn't open, is dropped; one that fails for a passing reason waits, with those after
   it. Deleting goes to the owner's Recently deleted, with the time the member deleted it,
@@ -824,6 +844,12 @@ so photos can later be found by describing them. The server stores only cipherte
 - Any keyring change (a password, the recovery key, or setting up a private space) signs
   out every other device. It has to be every change: the server can't tell which slot
   changed, and treating them differently would tell it.
+- Nothing is answered over plain http outside local development (`apps/api/src/https.ts`):
+  the API refuses it (403), so a login key or session cookie never crosses the network in
+  the clear and no session cookie is set without `Secure`, and app pages that reach the
+  Worker are redirected to https. Static files are served before the Worker runs, so the
+  zone's **Always Use HTTPS** setting must be on as well ([deployment.md](deployment.md)).
+  Production has no `workers.dev` address (`workers_dev: false`), only its custom domain.
 - Every write must be `Content-Type: application/json` (or `application/octet-stream` for
   encrypted files), which a cross-site form can't send without a CORS preflight the API
   never answers. This backs up `SameSite=Strict`; storage requests also carry a custom
@@ -847,7 +873,8 @@ so photos can later be found by describing them. The server stores only cipherte
   also limited to 20 an hour from one internet address. It
   never resets a password or unlocks anything. Codes are stored only as HMACs keyed with a
   Worker secret, bound to the address, limited to 5 tries (counted before each check) and
-  10 minutes, with one send a minute and 5 an hour per account. Until an account confirms,
+  10 minutes, with one send a minute and 5 an hour per account, and 5 an hour to any one
+  new address across all accounts. Until an account confirms,
   the server refuses everything but reading the account, confirming and signing out (a
   phone's upload-only backup carries on). Moving an unconfirmed account to another address
   needs the login key, and an address that already has an account gets a note instead of a

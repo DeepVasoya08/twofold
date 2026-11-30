@@ -40,7 +40,7 @@ import {
   sharedSubtree,
 } from './folder-edits';
 import type { SharedFolderState } from './folder-edits';
-import { folderName } from './folders';
+import { folderName, foldersOfShare } from './folders';
 import type { Album, FileDetails, Folder, Photo } from './model';
 
 /**
@@ -402,6 +402,8 @@ export function remoteStore(
   const folderMetas = new Map<string, FolderMeta>();
   /** Files of yours shared on their own: each one's album row, with which file it is. */
   const fileShares = new Map<string, FileShareMeta>();
+  /** Every album row this space has listed, including any that didn't open. */
+  const listedAlbums = new Set<string>();
   /** The album row a file of yours is shared through, if it is. */
   const fileShareOf = (photoId: string) => {
     for (const [id, meta] of fileShares) if (meta.file === photoId) return id;
@@ -783,6 +785,18 @@ export function remoteStore(
     }
   };
 
+  /**
+   * Whether `id` already names something in this space: an album row (an album, a folder, a
+   * file shared on its own), a photo, or an album a photo is filed in.
+   */
+  const inUse = (id: string) =>
+    listedAlbums.has(id) ||
+    folderMetas.has(id) ||
+    albumMetas.has(id) ||
+    fileShares.has(id) ||
+    known.has(id) ||
+    [...known.values()].some((entry) => entry.meta.albumIds.includes(id));
+
   /** Changes people given your shared folders made inside them, waiting to be made here. */
   let waitingEdits: { root: string; edits: StoredFolderEdit[] }[] = [];
   /** Shared folders changes were made in, to bring up to date for their people. */
@@ -822,8 +836,12 @@ export function remoteStore(
           left.push(stored);
           continue;
         }
+        // A folder made inside a shared folder is a new one. A change naming an id already in
+        // use here (another of your folders or albums, say) is let go, whatever the server
+        // says, so nothing of yours outside the folder can be filed into it.
+        const reused = edit?.op === 'make-folder' && inUse(edit.id);
         // Someone given one file can rename it or upload a new version, nothing else.
-        if (edit && (!fileShares.has(waiting.root) || changesOneFile(edit))) {
+        if (edit && !reused && (!fileShares.has(waiting.root) || changesOneFile(edit))) {
           const before = new Set([waiting.root, ...state.folders.keys()]);
           const tree =
             edit.op === 'delete-folder' && state.folders.has(edit.id)
@@ -1156,6 +1174,7 @@ export function remoteStore(
       waitingEdits = [];
       const opening = storedAlbums.then(async ({ albums: stored }) => {
         for (const each of stored) {
+          listedAlbums.add(each.id);
           const opened = await crypto
             .openRecord(keys, 'album', each.id, each.meta)
             .catch(() => null);
@@ -1877,6 +1896,10 @@ export function combinedStore(
       const albums = [...mine.albums];
       const folders = [...mine.folders];
       const seen = new Map(photos.map((photo, index) => [photo.id, index]));
+      // A share lists its own albums and folders, in records its owner seals as they like, so
+      // it could name one of yours. Yours always win: a share's entry with one of your ids is
+      // left out, so what you add to your own album or folder stays in your library.
+      const ownIds = new Set([...mine.albums, ...mine.folders].map((each) => each.id));
       for (const { source, loaded, viewOnly } of loadedShared) {
         if (!loaded) continue;
         const marks = {
@@ -1885,8 +1908,11 @@ export function combinedStore(
           ...(viewOnly && { viewOnly: true }),
         };
         const albumMarks = source.album ? { ...marks, joinedId: source.id } : marks;
-        for (const photo of loaded.photos) {
-          const index = seen.get(photo.id);
+        for (const listed of loaded.photos) {
+          const index = seen.get(listed.id);
+          // A share can't add to your own photos either, nor put its photos in your albums.
+          if (index !== undefined && index < mine.photos.length) continue;
+          const photo = { ...listed, albumIds: listed.albumIds.filter((id) => !ownIds.has(id)) };
           const existing = index === undefined ? undefined : photos[index];
           if (index !== undefined && existing) {
             // Already here through another share: it's in this album too.
@@ -1904,13 +1930,14 @@ export function combinedStore(
           });
         }
         for (const album of loaded.albums) {
-          if (albumStores.has(album.id)) continue;
+          if (ownIds.has(album.id) || albumStores.has(album.id)) continue;
           albumStores.set(album.id, source.store);
           albums.push({ ...album, ...albumMarks });
         }
         // Folders of a library shared with you whole, or a folder shared on its own (with the
         // folders inside it; the shared one is the one with no parent).
-        for (const folder of loaded.folders) {
+        const taken = (id: string) => ownIds.has(id) || albumStores.has(id);
+        for (const folder of foldersOfShare(loaded.folders, taken)) {
           if (albumStores.has(folder.id)) continue;
           albumStores.set(folder.id, source.store);
           folders.push({

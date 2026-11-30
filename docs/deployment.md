@@ -30,6 +30,12 @@ It deploys the exact commit CI tested, in this order:
 The job stops at the first failing step. Fix the cause and use **Re-run jobs** on the
 failed Deploy run.
 
+The Cloudflare token and account ID are given only to the steps that use them (migrations,
+the two deploys and setting the email secret), never to installing packages or building, so
+a package's install script or build step can't read them. The Python packages that build
+Smart search's resources are pinned by hash (`apps/web/scripts/search-resources/requirements.txt`),
+so pip installs exactly the files that were checked.
+
 Nightly database backups run in a separate workflow (`backup.yml`) with their own token;
 setup and restore are in [backups.md](backups.md). A separate staging copy, deployed by
 hand, is described in [staging.md](staging.md).
@@ -141,13 +147,23 @@ The product's domain is `arcafold.com`. Moving to it, in order:
 1. Add `arcafold.com` to Cloudflare as a zone (change the nameservers at the registrar to
    the two Cloudflare shows), then add it as a Custom Domain on the `arcafold` Worker as
    above. Add `www.arcafold.com` too if you want it.
-2. Set `SITE_URL` to `https://arcafold.com` and redeploy.
+2. Set `SITE_URL` to `https://arcafold.com` and redeploy. Production's `workers.dev`
+   address is off (`workers_dev: false` in `wrangler.jsonc`), so the custom domain is the
+   only way in. In the zone's **SSL/TLS → Edge Certificates**, turn on **Always Use HTTPS**
+   and **HSTS**: static pages are served before the Worker runs, so only that setting sends
+   a plain-http visit to https (the Worker itself refuses the API over http).
 3. Google Photos (step 6): add `https://arcafold.com` as an Authorized JavaScript origin and
    `https://arcafold.com/import/google/done` as a redirect URI, and set the home page and
    privacy policy links on the consent screen to the new domain. Keep the workers.dev
    entries until nobody uses that address.
 4. Search Console: add a **Domain** property for `arcafold.com` (DNS verification works now)
    and re-request Google's branding review.
+
+Leave Cloudflare's **Web Analytics** and **JavaScript Detections** (under Security → Bots)
+off for the zone. Both add a script to every page. The CSP blocks them, but if one ran it
+would report each page's address, album and photo ids included, which the Privacy page
+says Arcafold doesn't collect. `apps/web/src/headers.test.ts` keeps the CSP from letting
+them in.
 
 ### 6. Google Photos connection (optional)
 
