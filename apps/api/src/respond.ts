@@ -52,5 +52,6 @@ export const messages = {
    * apps show it too, and they never point to a purchase (docs/billing.md).
    */
   storageFull: 'Your storage is full. Delete some photos or files to make room.',
+  tooManyWrites: 'You’ve made a lot of changes today. Try again tomorrow.',
   httpsOnly: 'Arcafold only works over a secure connection (https).',
 } as const;

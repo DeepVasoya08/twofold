@@ -408,14 +408,16 @@ describe('database round trips', () => {
     expect(await tripsFor(() => client.request('GET', '/space/photos'))).toBe(2);
   });
 
-  it('uploads a photo in twelve round trips across its three requests', async () => {
+  it('uploads a photo in thirteen round trips across its three requests', async () => {
     // Two of them (the abandoned-upload check and the quota reservation) run side by side.
-    // Each file's upload looks for its photo again once the file is stored, beside its look
-    // for the other file, so that adds no wait. The second file's upload commits the photo,
-    // so there is no fourth request, and gives the space a new stamp, once it can be seen.
+    // Creating the photo also counts its record against the account's daily database
+    // limit. Each file's upload looks for its photo again once the file is stored, beside
+    // its look for the other file, so that adds no wait. The second file's upload commits
+    // the photo, so there is no fourth request, and gives the space a new stamp, once it
+    // can be seen.
     const before = trips.count;
     await upload();
-    expect(trips.count - before).toBe(12);
+    expect(trips.count - before).toBe(13);
   });
 });
 
