@@ -73,7 +73,10 @@ checksum). It is already uniformly random, so its `master` is a keyed BLAKE2b
 - At sign-up slot 2 and verifier 2 are **random bytes** of exactly the same size as real
   ones. A secretbox ciphertext under an unknown key is indistinguishable from random, so
   one copy of the stored keyring looks the same with or without a private space (but two
-  copies can differ; see the trade-offs below).
+  copies can differ; see the trade-offs below). The keyring's `version`, which a change
+  must name so two devices can't overwrite each other, is random too and new on every
+  change, never a count, so one copy doesn't say whether the keyring ever changed
+  (`apps/api/src/keyring-version.ts`).
 - Every change uploads **all three slots and verifiers** together (`PUT
 /api/account/keyring`). Changing the main password, making a new recovery key and setting
   up a private space are the same request. D1 keeps no per-slot columns or timestamps.
@@ -105,9 +108,12 @@ checksum). It is already uniformly random, so its `master` is a keyed BLAKE2b
   its key. So anyone who can compare two copies of an account's row (a compromised server
   watching the `PUT`, or D1 Time Travel, a backup or an export, which keep earlier copies
   for days) sees when slot 2 alone changed, and so that a private space was set up or its
-  password changed. It reveals nothing else: no photos, keys or passwords. Closing it would
-  need a new construction (ruled out by "never invent crypto") or a private password that can
-  only be set at sign-up and never changed; we accepted the gap instead.
+  password changed. So can someone who knows the main password and saved the keyring from
+  an earlier sign-in, with no server access at all: signing in again gets the new one, and
+  the sign-out every keyring change causes even tells them when. It reveals nothing else:
+  no photos, keys or passwords, and the setup and change dialogs say so. Closing it would
+  need a new construction (ruled out by "never invent crypto") or a private password that
+  can only be set at sign-up and never changed; we accepted the gap instead.
 - **A compromised, live server could notice a second login key** when someone logs in with
   the private password on a new device (the stored data still reveals nothing). A
   compromised server could equally serve altered JavaScript, which is the limit of any
@@ -631,13 +637,22 @@ This matters for one attack the pin can't stop on its own. The pin lives in the 
 sealed record, on the server. A compromised server that kept an old copy of that record (from
 before the pin) and showed it again, while claiming the inviter's key was never revealed,
 could get a device to reveal a second time, to a joiner key chosen _after_ learning the
-inviter's key from the first reveal. A browser that keeps nothing on the device can't tell an
-old copy from the current one. What the server would then need is a joiner key whose words
-match the joiner's: about 2^44 tries. With a plain hash that is cheap enough to do within
-the 7 days. With the words behind Argon2id it is about 2^44 runs at 64 MiB each: at roughly
-0.2 s per run that is around 10^5 CPU-years, and memory-hard, so far beyond an invite's
-lifetime. So even with a rollback, the server's chance of matching words stays at a guess,
-about 2^-44 per reveal it gets.
+inviter's key from the first reveal. What the server would then need is a joiner key whose
+words match the joiner's: about 2^44 tries. With a plain hash that is cheap enough to do
+within the 7 days. With the words behind Argon2id it is about 2^44 runs at 64 MiB each: at
+roughly 0.2 s per run that is around 10^5 CPU-years (and still hundreds to thousands of
+GPU-years), and memory-hard, so far beyond an invite's lifetime.
+
+Timing such a rollback for _after_ the two people compared the right words, and before the
+inviter taps "They match, share", would need no matching words at all: only that nobody
+reads the new ones. So each device keeps, in memory for as long as the space stays open, the
+joiner key each invite showed there (`SeenJoiners` in `packages/core/src/sharing-pass.ts`),
+and that key wins over the record: a record that lost it gets it back, and a record or an
+invite showing another key ends the invite ("This invite couldn't be verified") instead of
+showing new words. Confirming shares only with the key behind the words on screen
+(`shownJoiner`). A device that never showed the words (another device, or the same one after
+a reload) can't tell an old copy from the current one; there the request shows the new words,
+and the server's chance of making them match stays at a guess, about 2^-44 per reveal it gets.
 
 Every sealed message starts with a purpose label (`hello`, `intro` or `grant`), so one
 can't be replayed as another. Each side's steps need its own secret: the code or link token
@@ -658,8 +673,6 @@ than minutes. A live server can still link the sessions on both sides, as it cou
 
 ### Trade-offs we accepted
 
-### Trade-offs we accepted
-
 - **Stopping sharing is enforced by the server, not by new keys.** A removed member still
   knows the records key (or album key) and the per-photo keys of photos it saw, and could
   decrypt any ciphertext it got hold of later. The server refuses its token from the moment it's
@@ -669,10 +682,13 @@ than minutes. A live server can still link the sessions on both sides, as it cou
   trust.
 - **The safety phrase is only as good as the comparison.** If nobody checks the words, a
   compromised server could put itself in the middle of that invite.
-- **A rollback can still get a second reveal.** A server that replays the inviter's record
-  from before the pin can get its key revealed again, to a joiner key it chooses. Matching
-  words would then cost about 2^44 Argon2id evaluations (see above), which is out of reach,
-  so this needs an actively malicious server and still comes down to a guess.
+- **A rollback can still get a second reveal where the words weren't shown.** A server that
+  replays the inviter's record from before the pin can get its key revealed again, to a
+  joiner key it chooses. On the device that showed the words, that ends the invite. On
+  another device, or the same one after a reload, the request shows new words: making them
+  match would cost about 2^44 Argon2id evaluations (see above), so this needs an actively
+  malicious server and an inviter who taps "They match, share" without reading the words
+  shown there.
 - **The inviter's name goes to whoever accepts first.** It is sealed to the key that
   accepted, before the words are checked, so someone else holding the link (or a server in
   the middle) learns the inviter's display name, which the server stores in plain text
