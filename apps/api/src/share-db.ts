@@ -53,7 +53,8 @@ export const countPendingInvites = (db: D1Database, space: string) =>
 /**
  * Adds someone the library (or one album, with `album`) is shared with, unless that already
  * has `cap` people. Counted in the same statement, so requests at the same moment can't
- * pass the cap. Returns false if the id or token is taken, or the cap is reached.
+ * pass the cap. Returns false if this space already has the id, the token is taken, or the
+ * cap is reached.
  */
 export async function insertMember(
   db: D1Database,
@@ -114,7 +115,7 @@ export async function listJoined(db: D1Database, space: string): Promise<StoredJ
 
 /**
  * Keeps a library this space joined, unless it already keeps `cap` of them (counted in the
- * same statement). Returns false if the id is taken or the cap is reached.
+ * same statement). Returns false if this space already has the id, or the cap is reached.
  */
 export async function insertJoined(
   db: D1Database,
@@ -127,7 +128,7 @@ export async function insertJoined(
       `INSERT INTO joined (id, space, meta)
        SELECT ?1, ?2, ?3
         WHERE (SELECT COUNT(*) FROM joined WHERE space = ?2) < ?4
-       ON CONFLICT (id) DO NOTHING`,
+       ON CONFLICT (space, id) DO NOTHING`,
     )
     .bind(joined.id, space, joined.meta, cap)
     .run();
@@ -155,7 +156,7 @@ export async function listPendingInvites(
 
 /**
  * Keeps an invite in progress, unless the space already has `cap` of them (counted in the
- * same statement). Returns false if the id is taken or the cap is reached.
+ * same statement). Returns false if this space already has the id, or the cap is reached.
  */
 export async function insertPendingInvite(
   db: D1Database,
@@ -168,7 +169,7 @@ export async function insertPendingInvite(
       `INSERT INTO pending_invites (id, space, meta)
        SELECT ?1, ?2, ?3
         WHERE (SELECT COUNT(*) FROM pending_invites WHERE space = ?2) < ?4
-       ON CONFLICT (id) DO NOTHING`,
+       ON CONFLICT (space, id) DO NOTHING`,
     )
     .bind(invite.id, space, invite.meta, cap)
     .run();
