@@ -1,9 +1,22 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { albumAccess, newInviteKeys, newSpace, openRecord, ownerAccess } from '@arcafold/crypto';
+import {
+  albumAccess,
+  fromBase64Url,
+  newInviteKeys,
+  newRecordId,
+  newSpace,
+  openRecord,
+  ownerAccess,
+  sealRecord,
+  sealSharedFolder,
+} from '@arcafold/crypto';
 import type { SpaceKeys } from '@arcafold/crypto';
 import type { MemberAccess } from '@arcafold/types';
 
+import { ApiError } from './api';
+import type { SpaceApi } from './api';
+import { encodeJson } from './records';
 import { FakeInvites, FakeServer } from './testing/fake-server';
 import {
   abandonJoin,
@@ -31,7 +44,8 @@ import {
 } from './sharing';
 import type { Invite, Join } from './sharing';
 import { FormError } from './errors';
-import { VIEW_ONLY_LIBRARY, remoteStore } from './library/space-store';
+import { VIEW_ONLY_LIBRARY, combinedStore, remoteStore } from './library/space-store';
+import { encodeFolderShareMeta } from './records';
 import type { NewPhoto, SpaceStore } from './library/space-store';
 
 const PHOTO: NewPhoto = {
@@ -1005,7 +1019,7 @@ describe('changes inside a folder shared to edit', () => {
     const file = await alices.add(FILE, [taxes.id]);
     const inReceipts = await alices.add(PHOTO, [receipts.id]);
     await alices.list();
-    await shareAlbumWithBob(w, alices, taxes.id, 'edit');
+    const grant = await shareAlbumWithBob(w, alices, taxes.id, 'edit');
     const bobs = async () => {
       const store = sessionStore(w.bob, 'Bob', w.server.api);
       const listed = await store.list();
@@ -1013,7 +1027,34 @@ describe('changes inside a folder shared to edit', () => {
     };
     const alice = () => remoteStore(w.alice, w.server.api);
     const waiting = () => w.server.folderEdits.get(taxes.id)?.length ?? 0;
-    return { w, taxes, receipts, inTaxes, file, inReceipts, bobs, alice, waiting };
+    return { w, grant, taxes, receipts, inTaxes, file, inReceipts, bobs, alice, waiting };
+  }
+
+  /** A server that says an album id already in use in Alice's space is free. */
+  async function sayingTakenIdsAreFree(w: World) {
+    const aliceToken = (await ownerAccess(w.alice)).token;
+    return (token: string): SpaceApi => {
+      const real = w.server.api(token);
+      if (token !== aliceToken) return real;
+      return {
+        ...real,
+        createAlbum: async (album) => {
+          await real.createAlbum(album).catch((error: unknown) => {
+            if (!(error instanceof ApiError && error.status === 409)) throw error;
+          });
+        },
+      };
+    };
+  }
+
+  /** The photos someone holding the shared folder's token and key gets from the server. */
+  async function readableWith(w: World, grant: { token: string; recordKey: string }) {
+    const key = fromBase64Url(grant.recordKey);
+    if (!key) throw new Error('no key');
+    const { photos } = await w.server.api(grant.token).listPhotos();
+    const access = albumAccess(grant.token, key);
+    for (const photo of photos) await openRecord(access, 'photo', photo.id, photo.meta);
+    return photos.map((photo) => photo.id);
   }
 
   const byId = <T extends { id: string }>(items: readonly T[], id: string) => {
@@ -1133,6 +1174,63 @@ describe('changes inside a folder shared to edit', () => {
     ).rejects.toThrow();
     await expect(store.trash([inReceipts.id], at)).rejects.toThrow();
     expect(w.server.folderEdits.get(taxes.id)).toBeUndefined();
+  });
+
+  it('never files another of Alice’s folders or albums into it, whatever the server says', async () => {
+    const { w, grant, taxes, inTaxes, file, inReceipts, alice, waiting } = await editable();
+    const alices = alice();
+    const mine = await alices.createFolder('Private');
+    const holiday = await alices.createAlbum('Holiday');
+    const inMine = await alices.add(PHOTO, [mine.id]);
+    const inHoliday = await alices.add(PHOTO, [holiday.id]);
+    // "New" folders inside Taxes named with ids Alice already uses, sealed with the folder's
+    // key as someone given it could; the server queues them, and says those ids are free.
+    const key = fromBase64Url(grant.recordKey);
+    if (!key) throw new Error('no key');
+    const access = albumAccess(grant.token, key);
+    const forged = [];
+    for (const id of [mine.id, holiday.id, inMine.id]) {
+      const row = await newRecordId();
+      const edit = { v: 1, op: 'make-folder', id, name: 'Moved in', parent: taxes.id };
+      forged.push({
+        id: row,
+        meta: await sealRecord(access, 'folder-edit', row, encodeJson(edit)),
+      });
+    }
+    w.server.folderEdits.set(taxes.id, forged);
+
+    const { folders, albums } = await remoteStore(w.alice, await sayingTakenIdsAreFree(w)).list();
+    expect(byId(folders, mine.id)).toMatchObject({ name: 'Private' });
+    expect(byId(folders, mine.id).parentId).toBeUndefined();
+    expect(albums.map((album) => album.id)).toContain(holiday.id);
+    expect(folders.map((folder) => folder.id)).not.toContain(holiday.id);
+    expect(waiting()).toBe(0);
+    // Only what is in Taxes reaches the folder's people.
+    expect((await readableWith(w, grant)).sort()).toEqual(
+      [inTaxes.id, file.id, inReceipts.id].sort(),
+    );
+    expect(await readableWith(w, grant)).not.toContain(inHoliday.id);
+  });
+
+  it('lets go of an old change played again after Alice moved that folder out', async () => {
+    const { w, grant, taxes, bobs, alice } = await editable();
+    const { store } = await bobs();
+    const kids = await store.createFolder('Kids', taxes.id);
+    const kept = [...(w.server.folderEdits.get(taxes.id) ?? [])];
+    const { folders } = await alice().list();
+    // Alice takes Kids out of Taxes, then adds a photo to it.
+    const alices = alice();
+    const top = { ...byId(folders, kids.id) };
+    delete top.parentId;
+    await alices.list();
+    await alices.saveFolder(top);
+    const later = await alices.add(PHOTO, [kids.id]);
+
+    // The server plays Bob's old change again, and says Kids' id is free.
+    w.server.folderEdits.set(taxes.id, kept);
+    const after = await remoteStore(w.alice, await sayingTakenIdsAreFree(w)).list();
+    expect(byId(after.folders, kids.id).parentId).toBeUndefined();
+    expect(await readableWith(w, grant)).not.toContain(later.id);
   });
 
   it('lets go of a change that doesn’t open or no longer makes sense', async () => {
@@ -1291,5 +1389,117 @@ describe('one file shared on its own', () => {
     const store = bobs();
     await store.list();
     await expect(store.shareFile(lease.id)).rejects.toThrow(FormError);
+  });
+});
+
+describe('a share that names your own albums or folders', () => {
+  /**
+   * Bob keeps a Medical folder and a Holiday album to himself. Alice shares her folder
+   * From Alice with him to add to, then rewrites its record (she holds its key) so it lists
+   * Bob's Medical inside it, and a folder of hers inside Bob's Medical.
+   */
+  async function claimed() {
+    const w = await world();
+    const bobsOwn = remoteStore(w.bob, w.server.api);
+    const medical = await bobsOwn.createFolder('Medical');
+    const holiday = await bobsOwn.createAlbum('Holiday');
+    await bobsOwn.list();
+    const alices = remoteStore(w.alice, w.server.api);
+    const from = await alices.createFolder('From Alice');
+    await alices.list();
+    const grant = await shareAlbumWithBob(w, alices, from.id, 'edit');
+    const folderKey = fromBase64Url(grant.recordKey);
+    if (!folderKey) throw new Error('expected a folder key');
+    const aliceToken = (await ownerAccess(w.alice)).token;
+    const record = encodeFolderShareMeta({
+      v: 1,
+      kind: 'folder',
+      name: 'From Alice',
+      folders: [
+        { id: medical.id, name: 'Medical', parent: from.id },
+        { id: 'trapAAAAAAAAAAAAAAAAAA', name: 'Upload here', parent: medical.id },
+      ],
+    });
+    await w.server
+      .api(aliceToken)
+      .shareAlbum(
+        from.id,
+        await sealSharedFolder(albumAccess(aliceToken, folderKey), from.id, record),
+      );
+    const bobToken = (await ownerAccess(w.bob)).token;
+    return { w, medical, holiday, from, aliceToken, bobToken };
+  }
+
+  it('shows Bob his own folder once, as his, and nothing of hers inside it', async () => {
+    const { w, medical, from } = await claimed();
+    const { folders } = await sessionStore(w.bob, 'Bob', w.server.api).list();
+    expect(folders.map((folder) => [folder.id, folder.library])).toEqual([
+      [medical.id, undefined],
+      [from.id, 'Alice'],
+    ]);
+  });
+
+  it('keeps what Bob adds to his own folder in his own library, out of Alice’s reach', async () => {
+    const { w, medical, aliceToken, bobToken } = await claimed();
+    const bobs = sessionStore(w.bob, 'Bob', w.server.api);
+    await bobs.list();
+    const added = await bobs.add(PHOTO, [medical.id]);
+    expect(added.library).toBeUndefined();
+    expect(w.server.photos.get(added.id)?.token).toBe(bobToken);
+    expect(w.server.photos.get(added.id)?.token).not.toBe(aliceToken);
+    const alices = await remoteStore(w.alice, w.server.api).list();
+    expect(alices.photos.map((photo) => photo.id)).not.toContain(added.id);
+  });
+
+  it('keeps Bob’s new folders and renames in his own library', async () => {
+    const { w, medical, bobToken } = await claimed();
+    const bobs = sessionStore(w.bob, 'Bob', w.server.api);
+    await bobs.list();
+    const scans = await bobs.createFolder('Scans', medical.id);
+    expect(scans.library).toBeUndefined();
+    await bobs.saveFolder({ ...medical, name: 'Health' });
+    expect(w.server.albums.get(scans.id)?.token).toBe(bobToken);
+    expect(w.server.albums.get(medical.id)?.token).toBe(bobToken);
+    const own = await remoteStore(w.bob, w.server.api).list();
+    expect(own.folders.find((folder) => folder.id === medical.id)?.name).toBe('Health');
+  });
+
+  it('lets Bob share and stop sharing his own folder as before', async () => {
+    const { w, medical } = await claimed();
+    const bobs = sessionStore(w.bob, 'Bob', w.server.api);
+    await bobs.list();
+    await expect(bobs.shareAlbum(medical.id)).resolves.toBeInstanceOf(Uint8Array);
+    await expect(bobs.stopSharingAlbum(medical.id)).resolves.toBeUndefined();
+  });
+
+  it('keeps a shared library’s albums and photos out of Bob’s own albums', async () => {
+    const { w, holiday, bobToken } = await claimed();
+    // A server that lists Bob's album, and puts Alice's photos in it, as part of her library.
+    await remoteStore(w.alice, w.server.api).add(PHOTO, []);
+    const theirs = remoteStore(w.alice, w.server.api);
+    const lying: SpaceStore = {
+      ...theirs,
+      list: async () => {
+        const listed = await theirs.list();
+        return {
+          ...listed,
+          albums: [...listed.albums, { ...holiday, title: 'Holiday' }],
+          photos: listed.photos.map((photo) => ({
+            ...photo,
+            albumIds: [...photo.albumIds, holiday.id],
+          })),
+        };
+      },
+    };
+    const bobs = combinedStore(remoteStore(w.bob, w.server.api), () =>
+      Promise.resolve([{ id: 'joined', name: 'Alice', store: lying }]),
+    );
+    const { albums, photos } = await bobs.list();
+    expect(albums.filter((album) => album.id === holiday.id)).toEqual([
+      expect.not.objectContaining({ library: 'Alice' }),
+    ]);
+    expect(photos.some((photo) => photo.albumIds.includes(holiday.id))).toBe(false);
+    const added = await bobs.add(PHOTO, [holiday.id]);
+    expect(w.server.photos.get(added.id)?.token).toBe(bobToken);
   });
 });
