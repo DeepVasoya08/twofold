@@ -363,7 +363,8 @@ deleting it:
   is deleting it, and the storage goes straight back to their account.
 - **Otherwise it becomes a refund** (`refunds`: the space, the photo id, its tag and its
   size), in the same batch that deletes the photo, so a photo deleted twice at once makes
-  one refund or one direct return, never both. The uploader's apps take their refunds each
+  one refund or one direct return, never both. A photo started again under the same id and
+  deleted again before its uploader takes the first refund adds to it. The uploader's apps take their refunds each
   time they list that library (`POST /api/space/refunds`): the server looks through a page
   of 500 of the space's refunds, takes those whose tags the request's token makes, and gives
   their storage to the account signed in. A refund is deleted as it is taken, so it is taken

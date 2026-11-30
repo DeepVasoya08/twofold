@@ -295,14 +295,16 @@ export async function deletePhotoRows(
   const refunds = photos.filter((_, index) => goes[index] === 'refund');
   const results = await db.batch([
     // Each refund is made from the row as it is just before it goes, so a photo that is
-    // already gone makes none.
+    // already gone makes none. One started again under the same id and deleted again before
+    // its uploader took the first refund adds to it.
     ...refunds.map((photo) =>
       db
         .prepare(
           `INSERT INTO refunds (space, id, tag, size)
            SELECT space, id, refund_tag, thumb_size + full_size FROM photos
             WHERE space = ? AND id = ?
-           ON CONFLICT (space, id) DO NOTHING`,
+           ON CONFLICT (space, id) DO UPDATE SET size = refunds.size + excluded.size
+            WHERE refunds.tag IS excluded.tag`,
         )
         .bind(space, photo.id),
     ),

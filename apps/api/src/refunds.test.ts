@@ -276,6 +276,18 @@ describe('a deleted photo’s storage', () => {
     expect(stored(kim)).toBe(0);
   });
 
+  it('adds up when a photo started again under the same id is deleted again', async () => {
+    const first = await upload(kim);
+    await remove(sam, first.id);
+    await upload(kim, { id: first.id });
+    await remove(sam, first.id);
+    expect(refunds()).toEqual([{ id: first.id, size: 2 * SIZE }]);
+    expect(stored(kim)).toBe(2 * SIZE);
+    await claim(kim);
+    expect(stored(kim)).toBe(0);
+    expect(refunds()).toEqual([]);
+  });
+
   it('goes back once, however many claims run at once', async () => {
     const photos = [await upload(kim), await upload(kim), await upload(kim)];
     await remove(sam, photos[0]?.id ?? '');
