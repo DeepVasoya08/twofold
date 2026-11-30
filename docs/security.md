@@ -10,12 +10,16 @@ non-negotiable; this document is the threat model and key design as they stand.
   The API imports only `@arcafold/crypto/webcrypto`, which never loads libsodium.
 - The web app and the API share one origin (a single Worker), so there is no CORS
   surface and `'self'` in `connect-src` covers API calls. The only other hosts the app may
-  connect to are Google's Photos Picker API (`photospicker.googleapis.com`) and the host
-  picked photos download from (`*.googleusercontent.com`), for Connect Google Photos.
+  connect to are Google's Photos Picker API (`photospicker.googleapis.com`), the host
+  picked photos download from (`*.googleusercontent.com`) and Google's token revocation
+  (`oauth2.googleapis.com`), for Connect Google Photos.
 - The web app ships a strict Content-Security-Policy and related headers via
   `apps/web/public/_headers` (Workers Static Assets). `'wasm-unsafe-eval'` is allowed so
   libsodium's WebAssembly can load. libsodium is loaded on first use, not on the welcome page.
   `Strict-Transport-Security` makes browsers use HTTPS only, ahead of a custom domain.
+  `apps/web/src/headers.test.ts` keeps `script-src` to the app's own files, with no inline
+  code or `eval`, so a script added to the pages on the way (Cloudflare's Web Analytics beacon
+  or its JavaScript Detections, if switched on) can't run.
 - API responses get their own, stricter headers (`default-src 'none'`, `X-Frame-Options:
 DENY`, `no-referrer`, `nosniff`, `Cache-Control: no-store`) in `apps/api/src/app.ts`.
 - CI runs `pnpm audit --audit-level high` on every PR and push to `main`. An advisory with
@@ -69,7 +73,10 @@ checksum). It is already uniformly random, so its `master` is a keyed BLAKE2b
 - At sign-up slot 2 and verifier 2 are **random bytes** of exactly the same size as real
   ones. A secretbox ciphertext under an unknown key is indistinguishable from random, so
   one copy of the stored keyring looks the same with or without a private space (but two
-  copies can differ; see the trade-offs below).
+  copies can differ; see the trade-offs below). The keyring's `version`, which a change
+  must name so two devices can't overwrite each other, is random too and new on every
+  change, never a count, so one copy doesn't say whether the keyring ever changed
+  (`apps/api/src/keyring-version.ts`).
 - Every change uploads **all three slots and verifiers** together (`PUT
 /api/account/keyring`). Changing the main password, making a new recovery key and setting
   up a private space are the same request. D1 keeps no per-slot columns or timestamps.
@@ -98,6 +105,14 @@ checksum). It is already uniformly random, so its `master` is a keyed BLAKE2b
   files get a name of their own from the server (see "What the server keeps"), so two
   spaces' photos never share a file, and a file is only ever reached through its own
   space's row.
+- **On the phone, the private space's uploads end at the lock.** While photos are on their
+  way, Android shows a progress notification, the same in both spaces. Photos added to the
+  private space stop when Arcafold locks, which takes that notification away, and never get
+  the "N photos added" notice the main library's uploads leave behind: it stays after the
+  lock, and a main library without those photos would give the private space away
+  (`apps/mobile/src/library/close-uploads.ts`). A photo already being sent as it locks
+  (three at most) can't be called back and lands quietly. Android's notification history,
+  where the phone has it turned on, can still list the progress notification for a day.
 
 ### Addresses hold no ids
 
@@ -129,9 +144,21 @@ main library or the server holds.
   its key. So anyone who can compare two copies of an account's row (a compromised server
   watching the `PUT`, or D1 Time Travel, a backup or an export, which keep earlier copies
   for days) sees when slot 2 alone changed, and so that a private space was set up or its
-  password changed. It reveals nothing else: no photos, keys or passwords. Closing it would
-  need a new construction (ruled out by "never invent crypto") or a private password that can
-  only be set at sign-up and never changed; we accepted the gap instead.
+  password changed. So can someone who knows the main password and saved the keyring from
+  an earlier sign-in, with no server access at all: signing in again gets the new one, and
+  the sign-out every keyring change causes even tells them when. It reveals nothing else:
+  no photos, keys or passwords, and the setup and change dialogs say so. Closing it would
+  need a new construction (ruled out by "never invent crypto") or a private password that
+  can only be set at sign-up and never changed; we accepted the gap instead.
+- **A password manager can keep the private password.** Log in and Unlock have one
+  password box for both passwords, so it has to stay an ordinary password box, and a
+  browser's own password manager may offer to save or update the password typed there.
+  Saved, the private password shows to anyone who can open the saved passwords. Its own
+  boxes (setup, change, move) ask the common managers to leave them alone, and the setup box
+  tells people to choose Never whenever a browser or manager offers to save it. On the phone,
+  the unlock box and the move sheet are kept out of Android's autofill altogether; signing
+  in on a new phone still offers autofill. Boxes that aren't password boxes would escape
+  managers, but keyboards learn what's typed in them, which is worse.
 - **A compromised, live server could notice a second login key** when someone logs in with
   the private password on a new device (the stored data still reveals nothing). A
   compromised server could equally serve altered JavaScript, which is the limit of any
@@ -232,8 +259,12 @@ other accounts; see [Sharing](#sharing).
   only the photos the person picks). Google sends the access token back in the URL fragment
   of `/import/google/done`, which never reaches a server; that page passes it to the app over
   a same-origin `BroadcastChannel`, checked against a random `state`, wipes it from the
-  address bar and closes. The token is kept in memory only, never logged or stored, and
-  forgotten when the import ends or the vault locks. Each picked photo downloads from Google
+  address bar and closes. The token is kept in memory only, never logged or stored. The
+  browser may still keep that address, token and all, in its history, so the app signs out
+  of Google (ends the Picker session, then revokes the token at
+  `oauth2.googleapis.com/revoke`) as soon as it no longer needs it: when the import ends,
+  when picking is cancelled or fails, and when the vault locks. A token that can't be
+  revoked runs out within the hour. Each picked photo downloads from Google
   straight into the browser and goes through the same encryption as an upload; Arcafold's
   server never sees the photos or the Google account.
 - **Fingerprints.** Each new photo's sealed record also holds `fp`, a keyed BLAKE2b hash
@@ -377,7 +408,10 @@ under). It never gets the space key or the space id.
   device that can share files, through the system share sheet. Those copies are not
   encrypted, and the dialog says so before anything is saved. File names come from when
   each photo was taken and the zip is called `Arcafold <date>.zip`, so neither names the
-  space or album. Download links are temporary object URLs, revoked after a few seconds.
+  space or album. A file (not a photo) keeps its own name, which anyone who can add to a
+  shared folder chooses, so it is cleaned when its record is opened and again when a copy
+  is named (`cleanFileName`: no folders, `..` or control characters), and the phone's saver
+  refuses any name that would land outside its folder. Download links are temporary object URLs, revoked after a few seconds.
   Closing the download dialog keeps the download (and its decrypted copies) in memory so
   it can finish in the background; they're dropped once saved, when the download is
   cancelled, or when the vault locks.
@@ -497,7 +531,11 @@ the same View only or Add and edit.
   device (or a library member who can edit) checks each change against the folder as it
   is (it must stay inside the shared folder, a new folder's id must be new, a folder can't
   go inside itself, and the shared folder itself can't be renamed, moved or deleted), makes
-  it in its own records, and tells the server to forget it. Folder changes are made before
+  it in its own records, and tells the server to forget it. "New" is checked on the device,
+  not taken from the server's answer: a new folder whose id is already in use in the space
+  (an album or folder row, a photo, or an album a photo is filed in) is dropped, so neither a
+  member nor the server can file one of the owner's other folders or albums, or a change
+  played again, into the shared folder. Folder changes are made before
   files open, so a file put in a new folder finds it. A change that no longer makes sense,
   or doesn't open, is dropped; one that fails for a passing reason waits, with those after
   it. Deleting goes to the owner's Recently deleted, with the time the member deleted it,
@@ -595,13 +633,22 @@ This matters for one attack the pin can't stop on its own. The pin lives in the 
 sealed record, on the server. A compromised server that kept an old copy of that record (from
 before the pin) and showed it again, while claiming the inviter's key was never revealed,
 could get a device to reveal a second time, to a joiner key chosen _after_ learning the
-inviter's key from the first reveal. A browser that keeps nothing on the device can't tell an
-old copy from the current one. What the server would then need is a joiner key whose words
-match the joiner's: about 2^44 tries. With a plain hash that is cheap enough to do within
-the 7 days. With the words behind Argon2id it is about 2^44 runs at 64 MiB each: at roughly
-0.2 s per run that is around 10^5 CPU-years, and memory-hard, so far beyond an invite's
-lifetime. So even with a rollback, the server's chance of matching words stays at a guess,
-about 2^-44 per reveal it gets.
+inviter's key from the first reveal. What the server would then need is a joiner key whose
+words match the joiner's: about 2^44 tries. With a plain hash that is cheap enough to do
+within the 7 days. With the words behind Argon2id it is about 2^44 runs at 64 MiB each: at
+roughly 0.2 s per run that is around 10^5 CPU-years (and still hundreds to thousands of
+GPU-years), and memory-hard, so far beyond an invite's lifetime.
+
+Timing such a rollback for _after_ the two people compared the right words, and before the
+inviter taps "They match, share", would need no matching words at all: only that nobody
+reads the new ones. So each device keeps, in memory for as long as the space stays open, the
+joiner key each invite showed there (`SeenJoiners` in `packages/core/src/sharing-pass.ts`),
+and that key wins over the record: a record that lost it gets it back, and a record or an
+invite showing another key ends the invite ("This invite couldn't be verified") instead of
+showing new words. Confirming shares only with the key behind the words on screen
+(`shownJoiner`). A device that never showed the words (another device, or the same one after
+a reload) can't tell an old copy from the current one; there the request shows the new words,
+and the server's chance of making them match stays at a guess, about 2^-44 per reveal it gets.
 
 Every sealed message starts with a purpose label (`hello`, `intro` or `grant`), so one
 can't be replayed as another. Each side's steps need its own secret: the code or link token
@@ -622,8 +669,6 @@ than minutes. A live server can still link the sessions on both sides, as it cou
 
 ### Trade-offs we accepted
 
-### Trade-offs we accepted
-
 - **Stopping sharing is enforced by the server, not by new keys.** A removed member still
   knows the records key (or album key) and the per-photo keys of photos it saw, and could
   decrypt any ciphertext it got hold of later. The server refuses its token from the moment it's
@@ -633,10 +678,13 @@ than minutes. A live server can still link the sessions on both sides, as it cou
   trust.
 - **The safety phrase is only as good as the comparison.** If nobody checks the words, a
   compromised server could put itself in the middle of that invite.
-- **A rollback can still get a second reveal.** A server that replays the inviter's record
-  from before the pin can get its key revealed again, to a joiner key it chooses. Matching
-  words would then cost about 2^44 Argon2id evaluations (see above), which is out of reach,
-  so this needs an actively malicious server and still comes down to a guess.
+- **A rollback can still get a second reveal where the words weren't shown.** A server that
+  replays the inviter's record from before the pin can get its key revealed again, to a
+  joiner key it chooses. On the device that showed the words, that ends the invite. On
+  another device, or the same one after a reload, the request shows new words: making them
+  match would cost about 2^44 Argon2id evaluations (see above), so this needs an actively
+  malicious server and an inviter who taps "They match, share" without reading the words
+  shown there.
 - **The inviter's name goes to whoever accepts first.** It is sealed to the key that
   accepted, before the words are checked, so someone else holding the link (or a server in
   the middle) learns the inviter's display name, which the server stores in plain text
@@ -760,6 +808,12 @@ so photos can later be found by describing them. The server stores only cipherte
 - Any keyring change (a password, the recovery key, or setting up a private space) signs
   out every other device. It has to be every change: the server can't tell which slot
   changed, and treating them differently would tell it.
+- Nothing is answered over plain http outside local development (`apps/api/src/https.ts`):
+  the API refuses it (403), so a login key or session cookie never crosses the network in
+  the clear and no session cookie is set without `Secure`, and app pages that reach the
+  Worker are redirected to https. Static files are served before the Worker runs, so the
+  zone's **Always Use HTTPS** setting must be on as well ([deployment.md](deployment.md)).
+  Production has no `workers.dev` address (`workers_dev: false`), only its custom domain.
 - Every write must be `Content-Type: application/json` (or `application/octet-stream` for
   encrypted files), which a cross-site form can't send without a CORS preflight the API
   never answers. This backs up `SameSite=Strict`; storage requests also carry a custom
@@ -783,7 +837,8 @@ so photos can later be found by describing them. The server stores only cipherte
   also limited to 20 an hour from one internet address. It
   never resets a password or unlocks anything. Codes are stored only as HMACs keyed with a
   Worker secret, bound to the address, limited to 5 tries (counted before each check) and
-  10 minutes, with one send a minute and 5 an hour per account. Until an account confirms,
+  10 minutes, with one send a minute and 5 an hour per account, and 5 an hour to any one
+  new address across all accounts. Until an account confirms,
   the server refuses everything but reading the account, confirming and signing out (a
   phone's upload-only backup carries on). Moving an unconfirmed account to another address
   needs the login key, and an address that already has an account gets a note instead of a
