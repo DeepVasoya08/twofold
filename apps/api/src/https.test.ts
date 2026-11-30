@@ -4,10 +4,15 @@ import { app } from './app';
 import type { Env } from './env';
 import { plainHttpOutsideDev } from './https';
 import worker from './index';
+import { createTestCounters } from './test/counters';
 import { createTestDb } from './test/d1';
 import { createTestR2 } from './test/r2';
 
-const env = (): Env => ({ DB: createTestDb().db, BLOBS: createTestR2().bucket });
+const env = (): Env => ({
+  DB: createTestDb().db,
+  BLOBS: createTestR2().bucket,
+  COUNTERS: createTestCounters().namespace,
+});
 
 describe('plain http', () => {
   it('is only answered for local development', () => {

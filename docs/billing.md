@@ -24,10 +24,12 @@ plan, so a plan says nothing about which spaces an account has.
 - An account's limit is that row's `storage_bytes` while `paid_until` or `grace_until` is in
   the future, and the Free plan's 1 GB otherwise (or with no row). Nothing is ever deleted
   when a plan ends: uploads stop until the account is under its limit again.
-- `reserveStorage` (`apps/api/src/db.ts`) checks the limit in the same statement that adds
-  an upload's bytes, so parallel uploads can't go over and a plan ending mid-upload can't be
-  raced. `GET /api/account/storage` returns `{ used, limit }`, and the web and phone apps
-  show that limit, the same in both spaces.
+- `reserveStorage` (`apps/api/src/account-counts.ts`) reads the limit from `billing`, then
+  adds an upload's bytes to the account's counters only if the total stays within it, in one
+  call that runs whole, so parallel uploads can't go over
+  ([security.md](security.md#account-totals-live-outside-the-database)).
+  `GET /api/account/storage` returns `{ used, limit }`, and the web and phone apps show that
+  limit, the same in both spaces.
 - Keeping `storage_bytes` on the row means a later change to a plan's size leaves existing
   subscribers as they are until they change plan.
 - When storage is full, every route answers with the same words

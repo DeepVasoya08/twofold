@@ -5,6 +5,7 @@ import { KEY_SIZES, SMART_FEATURES_VERSION } from '@arcafold/types';
 import type { AccountResponse, Keyring } from '@arcafold/types';
 
 import type { Env } from './env';
+import { createTestCounters } from './test/counters';
 import { createTestDb } from './test/d1';
 import { Client, makeKeyring, newLoginKey } from './test/fixtures';
 
@@ -16,7 +17,7 @@ let keyring: Keyring;
 let version: number;
 
 beforeEach(async () => {
-  env = { DB: createTestDb().db, BLOBS: {} as R2Bucket };
+  env = { DB: createTestDb().db, BLOBS: {} as R2Bucket, COUNTERS: createTestCounters().namespace };
   client = new Client(env);
   keys = [newLoginKey(), newLoginKey(), newLoginKey()];
   keyring = await makeKeyring(keys);

@@ -3,6 +3,8 @@ import { serveAppShell } from './app-shell';
 import type { Env } from './env';
 import { plainHttpOutsideDev } from './https';
 
+export { AccountCounters } from './counters';
+
 /** The API's bindings plus the built web app, which only this entry point needs. */
 interface WorkerEnv extends Env {
   ASSETS: Fetcher;
