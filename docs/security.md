@@ -29,7 +29,10 @@ DENY`, `no-referrer`, `nosniff`, `Cache-Control: no-store`) in `apps/api/src/app
   no fixed version, reached only by dev or build tools, may be ignored by its GHSA id under
   `auditConfig.ignoreGhsas` in `pnpm-workspace.yaml`, with a note saying why; take it out
   once a fix ships.
-- Credentials live only in GitHub secrets (`CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`).
+- Credentials live only in the `production` environment's GitHub secrets
+  (`CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`), which only jobs running on `main` can
+  read ([deployment.md](deployment.md#4-keep-the-token-to-main)). Deploy staging uses
+  the same token, so it builds only `main`, never an unreviewed branch.
 
 ## Key slots
 
@@ -249,8 +252,14 @@ other accounts; see [Sharing](#sharing).
   again after R2 stores them). The second file to land commits the photo, and the commit
   itself checks both sizes against what was declared; a separate commit call is a
   fallback. Nothing is listed or served until commit,
-  and a committed photo's files can't be overwritten. Records are at most 2 KiB, previews
-  1 MiB and originals 64 MiB of ciphertext.
+  and a committed photo's files can't be overwritten. A file is only ever stored where
+  none is yet (`If-None-Match: *`, which R2 checks as part of the write), so even an
+  upload that was already under way when its photo was committed can't replace a file
+  afterwards; a retry finds the earlier file and keeps it. Once a file is stored, the
+  upload looks for its photo again and takes the file back out if the photo was deleted
+  meanwhile (deleting removes rows before files, and the upload carries on even if the
+  client disconnects), so no file is left that nothing refers to and nobody is charged
+  for. Records are at most 2 KiB, previews 1 MiB and originals 64 MiB of ciphertext.
 - **Recently deleted.** Deleting a photo first sets a `trashed` flag on its row and
   replaces its sealed record in the same statement (`POST /api/space/trash`); restoring
   clears it (`POST /api/space/trash/restore`). The record carries when it was deleted;
@@ -496,7 +505,10 @@ token limited to that album and **the album's own key**, never the space's recor
   revokes everyone it was shared with. Opening the album's Share dialog to invite someone
   lists anything that was missed.
 - **Stopping.** Removing someone revokes their token. **Stop sharing with everyone** also
-  deletes the album's copies and drops its key, so sharing it again uses a new key.
+  deletes the album's copies and drops its key from the album's sealed record, so sharing it
+  again makes a new key. That holds as long as the server keeps the record as written: a
+  compromised server that puts back the record from before could bring the old key back
+  into use (see the trade-offs below).
 - **On the other side.** The grant is kept as a `joined` record like a library, sealed
   under the joiner's owner-only key in the space they joined from. The album and its
   photos appear under Albums → Shared with me and stay out of the timeline.
@@ -682,7 +694,13 @@ than minutes. A live server can still link the sessions on both sides, as it cou
   knows the records key (or album key) and the per-photo keys of photos it saw, and could
   decrypt any ciphertext it got hold of later. The server refuses its token from the moment it's
   removed, but a compromised server could still hand it new ciphertext. Rotating the space
-  key on removal would close that and is left for later.
+  key on removal would close that and is left for later. A compromised server could also put
+  back an album's sealed record from before **Stop sharing with everyone**, which brings its
+  dropped key back: photos added to the album afterwards would be sealed under it, and
+  sharing the album again would hand out the same key, so people removed earlier could read
+  them. Putting back a photo's record the same way can list it again in an album or folder it
+  was taken out of. Noticing either needs something the server can't roll back, such as a
+  record kept on each device, and is left for later.
 - **A member can delete photos for everyone**, like the owner. Sharing is for people you
   trust.
 - **The safety phrase is only as good as the comparison.** If nobody checks the words, a
