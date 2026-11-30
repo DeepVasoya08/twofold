@@ -16,6 +16,9 @@ non-negotiable; this document is the threat model and key design as they stand.
   `apps/web/public/_headers` (Workers Static Assets). `'wasm-unsafe-eval'` is allowed so
   libsodium's WebAssembly can load. libsodium is loaded on first use, not on the welcome page.
   `Strict-Transport-Security` makes browsers use HTTPS only, ahead of a custom domain.
+  `apps/web/src/headers.test.ts` keeps `script-src` to the app's own files, with no inline
+  code or `eval`, so a script added to the pages on the way (Cloudflare's Web Analytics beacon
+  or its JavaScript Detections, if switched on) can't run.
 - API responses get their own, stricter headers (`default-src 'none'`, `X-Frame-Options:
 DENY`, `no-referrer`, `nosniff`, `Cache-Control: no-store`) in `apps/api/src/app.ts`.
 - CI runs `pnpm audit --audit-level high` on every PR and push to `main`. An advisory with
@@ -371,6 +374,11 @@ under). It never gets the space key or the space id.
   sealed metadata, so the owner (and other members) see "Added by" without the server
   learning it. Photos from a joined library appear in the joiner's open space, marked with
   the owner's name, and can't be moved to the joiner's other space.
+- **Your own ids win.** A joined library, album or folder lists its albums and folders in
+  records its owner seals, so it could name one of yours. The joiner's device leaves out
+  any entry with an id of its own albums or folders, with any folder listed inside one, and
+  keeps a share's photos out of its own albums. What you add to, make in or rename in your
+  own album or folder stays in your own space, sealed under your keys.
 - **Stopping.** The owner removes a member (`DELETE /api/space/members/:id`) and that share
   token stops working at once; a member can also leave (`DELETE /api/space/membership`).
   Deleting an account leaves the libraries its reachable spaces joined, and wiping a space
