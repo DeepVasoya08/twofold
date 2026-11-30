@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import type { Context } from 'hono';
 import { createMiddleware } from 'hono/factory';
 
-import { fromBase64Url, sha256, toBase64Url } from '@arcafold/crypto/webcrypto';
+import { fromBase64Url, refundTagger, sha256, toBase64Url } from '@arcafold/crypto/webcrypto';
 import {
   MAX_ALBUM_MEMBERS,
   MAX_JOINED,
@@ -15,6 +15,7 @@ import {
 import type {
   AlbumItemList,
   AlbumList,
+  ClaimRefundsResponse,
   JoinedList,
   MemberAccess,
   MemberList,
@@ -55,6 +56,7 @@ import { findSessionAccount, sessionAccountFrom, sessionAccountQuery } from '../
 import { deleteFaceData } from '../face-db';
 import { messages, mustVerifyEmail, readBody } from '../respond';
 import {
+  claimRefundsSchema,
   createAlbumSchema,
   createFolderEditSchema,
   createJoinedSchema,
@@ -103,12 +105,14 @@ import {
   deleteAlbums,
   deletePhotoRows,
   deleteProfilePhoto,
+  deleteRefunds,
   findPhoto,
   findProfilePhoto,
   insertAlbum,
   insertPendingPhoto,
   listAlbums,
   listPhotos,
+  listRefunds,
   listTrashedPhotos,
   objectKey,
   objectKeys,
@@ -116,10 +120,11 @@ import {
   setPhotosTrashed,
   somePhotos,
   stalePendingPhotos,
+  takeRefunds,
   updateAlbumMeta,
   updatePhotoMeta,
 } from '../space-db';
-import type { PhotoSize } from '../space-db';
+import type { GivenBack, PhotoToDelete } from '../space-db';
 import {
   deleteUploadKeys,
   deleteUploadToken,
@@ -129,7 +134,7 @@ import {
   listUploadTokens,
   uploadTokenQuery,
 } from '../upload-db';
-import { movedQuery } from '../space-move';
+import { movedQuery, ownRefundKey, refundKeyQuery } from '../space-move';
 import { albumStamp, bumpStamp, deleteStamp, readStamp } from '../stamp-db';
 import { requireOwner } from './owner';
 import { people } from './people';
@@ -172,11 +177,12 @@ const requireSpace = createMiddleware<AppEnv>(async (c, next) => {
     return account ? c.json({ error: messages.badRequest }, 400) : sessionEnded(c);
   }
   const hash = toBase64Url(await sha256(bytes));
-  const [session, members, uploaders, moved] = await c.env.DB.batch([
+  const [session, members, uploaders, moved, refundKeys] = await c.env.DB.batch([
     sessionAccountQuery(c.env.DB, sessionHash, now),
     memberByTokenQuery(c.env.DB, hash),
     uploadTokenQuery(c.env.DB, hash),
     movedQuery(c.env.DB, hash),
+    refundKeyQuery(c.env.DB, hash),
   ]);
   const account = sessionAccountFrom(session?.results ?? []);
   if (!account) return sessionEnded(c);
@@ -191,6 +197,7 @@ const requireSpace = createMiddleware<AppEnv>(async (c, next) => {
   }
   c.set('account', account);
   c.set('session', sessionHash);
+  c.set('refundKey', bytes);
   c.set('album', member?.album ?? null);
   // A phone's background backup keeps working (it only adds photos); everything else waits
   // until the account has confirmed its email.
@@ -205,16 +212,25 @@ const requireSpace = createMiddleware<AppEnv>(async (c, next) => {
   c.set('space', member?.space ?? hash);
   c.set('member', member?.id ?? null);
   c.set('access', member ? member.access : 'edit');
+  if (!member) {
+    // The space's own token tags its uploads with the token the space was first used with.
+    const sealed = refundKeys?.results[0] as { sealed: string } | undefined;
+    c.set('refundKey', await ownRefundKey(bytes, sealed?.sealed ?? null));
+  }
   return next();
 });
 
-/** What a token given one album may do: list it, download its photos, and leave. */
+/**
+ * What a token given one album may do: list it, download its photos, take back the storage
+ * of photos it uploaded that were deleted since, and leave.
+ */
 const ALBUM_ROUTES: readonly { method: string; path: RegExp }[] = [
   { method: 'GET', path: /\/space\/(photos|albums|thumbs)$/ },
   { method: 'GET', path: /\/space\/photos\/[^/]+\/(thumb|full)$/ },
   { method: 'GET', path: /\/space\/membership$/ },
   { method: 'GET', path: /\/space\/stamp$/ },
   { method: 'DELETE', path: /\/space\/membership$/ },
+  { method: 'POST', path: /\/space\/refunds$/ },
 ];
 
 /**
@@ -243,8 +259,9 @@ const uploadOnly = 'This phone can only add photos here.';
 const viewOnly = 'You can view this library, but not change it.';
 
 /**
- * Keeps upload-only tokens to adding photos, album-scoped tokens to the few read-only routes
- * their album needs, and view-only members to reading (and leaving). Owner-only reads are refused later, by requireOwner.
+ * Keeps upload-only tokens to adding photos, album-scoped tokens to the few routes their
+ * album needs, and view-only members to reading (and leaving, and taking back storage).
+ * Owner-only reads are refused later, by requireOwner.
  */
 const limitMemberTokens = createMiddleware<AppEnv>(async (c, next) => {
   if (c.get('access') === 'upload') {
@@ -262,9 +279,11 @@ const limitMemberTokens = createMiddleware<AppEnv>(async (c, next) => {
     return allowed ? next() : c.json({ error: albumOnly }, 403);
   }
   if (c.get('access') === 'view') {
+    // Someone who may only view now may still have uploaded before.
     const allowed =
       c.req.method === 'GET' ||
-      (c.req.method === 'DELETE' && c.req.path.endsWith('/space/membership'));
+      (c.req.method === 'DELETE' && c.req.path.endsWith('/space/membership')) ||
+      (c.req.method === 'POST' && c.req.path.endsWith('/space/refunds'));
     return allowed ? next() : c.json({ error: viewOnly }, 403);
   }
   return next();
@@ -290,18 +309,68 @@ space.route('/', people);
 space.route('/', search);
 
 /**
- * Deletes photos and their files, and gives their bytes back to the account deleting them.
- * Storage isn't linked to accounts, so that's the only account it can go to: usually the
- * one that uploaded them. Only rows this call actually deleted count, so a photo deleted
- * twice at once is given back once. The rows go before the files: a file still on its way
- * looks for its row once it's stored, and takes itself back out if the row has gone.
+ * Which of `photos` this request's token uploaded: those whose refund tag it makes again,
+ * and, for the space's own token (or the owner's phone), those without one.
  */
-async function deletePhotos(c: Context<AppEnv>, tag: string, photos: PhotoSize[]) {
+async function uploadedHere(
+  c: Context<AppEnv>,
+  photos: readonly { id: string; tag: string | null }[],
+): Promise<Set<string>> {
+  const owner = c.get('member') === null;
+  const tagFor = await refundTagger(c.get('refundKey'));
+  const mine = await Promise.all(
+    photos.map(async (photo) =>
+      photo.tag === null ? owner : photo.tag === (await tagFor(photo.id)),
+    ),
+  );
+  return new Set(photos.filter((_, index) => mine[index]).map((photo) => photo.id));
+}
+
+/**
+ * Deletes photos and their files. Each one's storage goes back to whoever uploaded it
+ * (docs/security.md#who-gets-storage-back): at once if that's who is deleting it, or else
+ * into a refund that a request with the uploader's token takes later (POST /refunds). A
+ * space being wiped makes no refunds, since nobody can reach it again. Only rows this call
+ * actually deleted count, so a photo deleted twice at once is given back once. The rows go
+ * before the files: a file still on its way looks for its row once it's stored, and takes
+ * itself back out if the row has gone.
+ */
+async function deletePhotos(
+  c: Context<AppEnv>,
+  tag: string,
+  photos: readonly PhotoToDelete[],
+  wiping = false,
+) {
   if (photos.length === 0) return;
-  const deleted = await deletePhotoRows(c.env.DB, tag, photos);
+  const mine = await uploadedHere(
+    c,
+    photos.map((photo) => ({ id: photo.id, tag: photo.refundTag })),
+  );
+  const givenBack = (photo: PhotoToDelete): GivenBack =>
+    mine.has(photo.id) ? 'caller' : wiping ? 'none' : 'refund';
+  const bytes = await deletePhotoRows(c.env.DB, tag, photos, givenBack);
   await c.env.BLOBS.delete(photos.flatMap((photo) => objectKeys(photo.blob)));
-  const bytes = deleted.reduce((total, photo) => total + photo.size, 0);
   await releaseStorage(c, bytes);
+}
+
+/** How many refunds one claim looks through. */
+export const REFUND_SCAN = 500;
+
+/**
+ * Takes the refunds after `after` (a page of them) that this request's token uploaded, and
+ * gives their storage back to its account. Returns where the next page starts.
+ */
+async function claimRefunds(c: Context<AppEnv>, after: string): Promise<string | null> {
+  const tag = c.get('space');
+  const refunds = await listRefunds(c.env.DB, tag, after, REFUND_SCAN);
+  const mine = await uploadedHere(c, refunds);
+  const bytes = await takeRefunds(
+    c.env.DB,
+    tag,
+    refunds.filter((refund) => mine.has(refund.id)),
+  );
+  await releaseStorage(c, bytes);
+  return refunds.length === REFUND_SCAN ? (refunds.at(-1)?.id ?? null) : null;
 }
 
 /**
@@ -431,9 +500,11 @@ space.post('/photos', async (c) => {
     return c.json({ error: storageFull }, 413);
   }
   const album = c.get('album');
-  const sealedFor =
-    c.get('access') === 'upload' ? { owner: true as const } : album === null ? null : { album };
-  if (!(await insertPendingPhoto(c.env.DB, tag, body, now, sealedFor))) {
+  const fromPhone = c.get('access') === 'upload';
+  const sealedFor = fromPhone ? { owner: true as const } : album === null ? null : { album };
+  // A phone's backup is the owner's, and takes the owner's tag once sealed again.
+  const refundTag = fromPhone ? null : await (await refundTagger(c.get('refundKey')))(body.id);
+  if (!(await insertPendingPhoto(c.env.DB, tag, body, now, sealedFor, refundTag))) {
     await releaseStorage(c, size);
     return c.json({ error: messages.badRequest }, 409);
   }
@@ -572,7 +643,9 @@ space.put('/photos/:id', async (c) => {
   const id = recordIdSchema.safeParse(c.req.param('id'));
   const body = await readBody(c, updateRecordSchema);
   if (!id.success || !body) return c.json({ error: messages.badRequest }, 400);
-  if (!(await updatePhotoMeta(c.env.DB, c.get('space'), id.data, body.meta))) {
+  const ownerTag =
+    c.get('member') === null ? await (await refundTagger(c.get('refundKey')))(id.data) : null;
+  if (!(await updatePhotoMeta(c.env.DB, c.get('space'), id.data, body.meta, ownerTag))) {
     return c.json({ error: notFound }, 404);
   }
   return c.body(null, 204);
@@ -622,10 +695,23 @@ space.delete('/photos/:id', async (c) => {
   const allowed =
     photo !== null && (c.get('album') === null || (photo.pending && mayUpload(c, photo)));
   if (!photo || !allowed) return c.json({ error: notFound }, 404);
+  const size = photo.thumbSize + photo.fullSize;
   await deletePhotos(c, tag, [
-    { id: photo.id, blob: photo.blob, size: photo.thumbSize + photo.fullSize },
+    { id: photo.id, blob: photo.blob, size, refundTag: photo.refundTag },
   ]);
   return c.body(null, 204);
+});
+
+/**
+ * Gives this token's account back the storage of photos it uploaded here that someone else
+ * deleted since, a page of the space's refunds at a time. Nothing anyone sees changes.
+ */
+space.post('/refunds', async (c) => {
+  const body = await readBody(c, claimRefundsSchema);
+  if (!body) return c.json({ error: messages.badRequest }, 400);
+  const next = await claimRefunds(c, body.after ?? '');
+  c.set('unseen', true);
+  return c.json<ClaimRefundsResponse>({ next });
 });
 
 function withEdits(album: StoredAlbum, edits: Map<string, StoredFolderEdit[]>): StoredAlbum {
@@ -828,7 +914,10 @@ space.delete('/albums/:id/removed/:photo', async (c) => {
 
 /**
  * Deletes everything in the space: every photo, its files, every album, its sharing, its
- * upload key and phones' upload tokens, its people and its search vectors.
+ * upload key and phones' upload tokens, its people and its search vectors, its refunds and
+ * its sealed refund key. The owner gets back the storage of their own photos, and of refunds
+ * owed to them; what members uploaded can't go back to them once they can't reach the space
+ * (docs/security.md).
  */
 space.delete('/', requireOwner, async (c) => {
   if (!(await readBody(c, emptySchema))) return c.json({ error: messages.badRequest }, 400);
@@ -837,8 +926,12 @@ space.delete('/', requireOwner, async (c) => {
   for (;;) {
     const photos = await somePhotos(c.env.DB, tag, 500);
     if (photos.length === 0) break;
-    await deletePhotos(c, tag, photos);
+    await deletePhotos(c, tag, photos, true);
   }
+  for (let after: string | null = ''; after !== null;) {
+    after = await claimRefunds(c, after);
+  }
+  await deleteRefunds(c.env.DB, tag);
   await deleteAlbums(c.env.DB, tag);
   await deleteSharing(c.env.DB, tag);
   await deleteUploadKeys(c.env.DB, tag);

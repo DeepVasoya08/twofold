@@ -124,6 +124,8 @@ export const createPhotoSchema = z.strictObject({
   fullSize: z.number().int().min(1).max(STORAGE_SIZES.maxFull),
 });
 
+export const claimRefundsSchema = z.strictObject({ after: recordId.optional() });
+
 export const createAlbumSchema = z.strictObject({ id: recordId, meta: sealedRecord });
 
 export const updateRecordSchema = z.strictObject({ meta: sealedRecord });

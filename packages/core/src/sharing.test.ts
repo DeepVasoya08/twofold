@@ -652,6 +652,62 @@ describe('a shared library', () => {
   });
 });
 
+describe('storage of an upload someone else deleted', () => {
+  it('is taken back by each library as it lists, with that library’s own token', async () => {
+    const w = await world();
+    await shareAliceWithBob(w);
+    const [library] = await listJoined(w.bob, w.server.api);
+    if (!library) throw new Error('missing library');
+    await sessionStore(w.bob, 'Bob', w.server.api).list();
+    const own = (await ownerAccess(w.bob)).token;
+    await vi.waitFor(() => {
+      expect([...w.server.refundClaims].sort()).toEqual([own, library.token].sort());
+    });
+  });
+
+  it('is taken back a page at a time, and by one claim at a time', async () => {
+    const w = await world();
+    const calls: (string | undefined)[] = [];
+    const gate: { open?: () => void } = {};
+    const held = new Promise<void>((resolve) => {
+      gate.open = resolve;
+    });
+    const api = (token: string) => ({
+      ...w.server.api(token),
+      claimRefunds: async (after?: string) => {
+        calls.push(after);
+        await held;
+        return { next: after === undefined ? 'page-two' : null };
+      },
+    });
+    const store = remoteStore(w.alice, api);
+    await store.list();
+    // Listing again while it's still going doesn't start another.
+    await store.list();
+    gate.open?.();
+    await vi.waitFor(() => {
+      expect(calls).toEqual([undefined, 'page-two']);
+    });
+    // Once it's done, the next listing claims again.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await store.list();
+    await vi.waitFor(() => {
+      expect(calls).toEqual([undefined, 'page-two', undefined, 'page-two']);
+    });
+  });
+
+  it('never holds up or breaks a listing', async () => {
+    const w = await world();
+    await remoteStore(w.alice, w.server.api).add(PHOTO, []);
+    const api = (token: string) => ({
+      ...w.server.api(token),
+      claimRefunds: () => Promise.reject(new Error('offline')),
+    });
+    const { photos } = await remoteStore(w.alice, api).list();
+    expect(photos).toHaveLength(1);
+  });
+});
+
 describe('a shared album', () => {
   /** Alice's store with an album of two photos and one photo outside it, shared with Bob. */
   async function sharedAlbum() {

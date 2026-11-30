@@ -454,6 +454,20 @@ export interface AccountStorage {
  */
 export type CreatePhotoRequest = Omit<StoredPhoto, 'sealedForOwner' | 'sealedForAlbum'>;
 
+/**
+ * POST /api/space/refunds: gives this account back the storage of photos it uploaded here
+ * that someone else deleted, looking through the space's refunds a page at a time from
+ * `after` (docs/security.md#who-gets-storage-back).
+ */
+export interface ClaimRefundsRequest {
+  after?: string;
+}
+
+/** Where the next page of refunds starts, or null once there are none left to look at. */
+export interface ClaimRefundsResponse {
+  next: string | null;
+}
+
 /** A space's upload key: its secret half, sealed under the owner's key, if it has one. */
 export interface UploadKeyResponse {
   meta: string | null;

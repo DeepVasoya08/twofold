@@ -9,6 +9,7 @@ import type {
   AccountStorage,
   AlbumItemList,
   AlbumList,
+  ClaimRefundsResponse,
   CreateFolderEditRequest,
   CreateAlbumRequest,
   CreateInviteRequest,
@@ -480,6 +481,12 @@ export function spaceApi(token: string) {
     /** A change made inside a shared folder has been made (or let go). */
     forgetFolderEdit: (id: string, editId: string) =>
       call<undefined>('DELETE', `${album(id)}/edits/${encodeURIComponent(editId)}`, {}, headers),
+    /**
+     * Gives this account back the storage of photos it uploaded here that someone else
+     * deleted since, looking through a page of the space's refunds from `after`.
+     */
+    claimRefunds: (after?: string) =>
+      call<ClaimRefundsResponse>('POST', '/space/refunds', after ? { after } : {}, headers),
     /** Deletes every photo and album in the space. */
     wipe: () => call<undefined>('DELETE', '/space', {}, headers),
     listMembers: () => call<MemberList>('GET', '/space/members', undefined, headers),

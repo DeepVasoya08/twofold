@@ -368,6 +368,17 @@ interface Known {
 }
 
 /**
+ * Takes back the storage of photos uploaded here from this account that someone else
+ * deleted since (docs/security.md#who-gets-storage-back), every page of the space's refunds.
+ */
+async function claimRefunds(api: SpaceApi): Promise<void> {
+  let after: string | undefined;
+  do {
+    after = (await api.claimRefunds(after)).next ?? undefined;
+  } while (after);
+}
+
+/**
  * A store for one space: your own (from its keys) or one shared with you (from the access
  * your invite delivered, with `membership` saying who you are there).
  */
@@ -384,6 +395,8 @@ export function remoteStore(
         : Promise.resolve(space));
   let apiPromise: Promise<SpaceApi> | null = null;
   const remote = () => (apiPromise ??= access().then((opened) => makeApi(opened.token)));
+  /** Storage being taken back, once at a time; see `list`. */
+  let claiming: Promise<void> | null = null;
   const known = new Map<string, Known>();
   const albumMetas = new Map<string, AlbumMeta>();
   const folderMetas = new Map<string, FolderMeta>();
@@ -1139,6 +1152,13 @@ export function remoteStore(
   const store: SpaceStore = {
     list: async () => {
       const api = await remote();
+      // Listing again follows a change here, which may be someone deleting what you
+      // uploaded: its storage comes back to you, behind.
+      claiming ??= claimRefunds(api)
+        .catch(() => undefined)
+        .finally(() => {
+          claiming = null;
+        });
       const crypto = await loadCrypto();
       const keys = await access();
       // Albums are asked for alongside the photos, not after them.

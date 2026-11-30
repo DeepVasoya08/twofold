@@ -33,6 +33,7 @@ const RULES: Record<string, readonly Who[]> = {
   'POST /space/photos/:id/commit': UPLOADS,
   'PUT /space/photos/:id': LIBRARY_EDIT,
   'DELETE /space/photos/:id': ALBUM_EDIT,
+  'POST /space/refunds': ALBUM_READ,
   'GET /space/trash': LIBRARY_EDIT,
   'POST /space/trash': LIBRARY_EDIT,
   'POST /space/trash/restore': LIBRARY_EDIT,

@@ -26,7 +26,7 @@ import {
 } from '../schemas';
 import { clearSessionCookie, requireSession } from '../session';
 import type { AppEnv } from '../session';
-import { spaceTag, tagInUse } from '../space-move';
+import { planMove, tagInUse } from '../space-move';
 import { email } from './email';
 
 /** The signed-in account. Changes need a fresh login key as well as the session cookie. */
@@ -94,9 +94,7 @@ account.put('/keyring', async (c) => {
   );
   if (proof === 'throttled') return c.json({ error: messages.throttled }, 429);
   if (proof === 'wrong') return c.json({ error: messages.wrongPassword }, 403);
-  const move = body.move
-    ? { from: await spaceTag(body.move.from), to: await spaceTag(body.move.to) }
-    : null;
+  const move = body.move ? await planMove(c.env.DB, body.move) : null;
   if (move && move.from === move.to) return c.json({ error: messages.badRequest }, 400);
   if (move && (await tagInUse(c.env.DB, move.to))) {
     return c.json({ error: messages.conflict }, 409);
