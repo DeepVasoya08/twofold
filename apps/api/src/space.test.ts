@@ -322,9 +322,7 @@ describe('a file still on its way', () => {
     return { feed, response };
   }
   const tick = () => new Promise((resolve) => setTimeout(resolve, 5));
-  const stored = () =>
-    (sqlite.prepare('SELECT stored_bytes FROM accounts').get() as { stored_bytes: number })
-      .stored_bytes;
+  const stored = () => counters.stored(samId());
 
   it('is taken back out if its photo is deleted meanwhile, so nothing is kept uncharged', async () => {
     const photo = { id: newId(), meta: newMeta(), thumbSize: 10, fullSize: 60_000 };

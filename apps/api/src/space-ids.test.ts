@@ -10,6 +10,7 @@ import { SPACE_HEADER, readThumbBatch } from '@arcafold/types';
 import type { AlbumList, PhotoPage } from '@arcafold/types';
 
 import type { Env } from './env';
+import { createTestCounters } from './test/counters';
 import { createTestDb } from './test/d1';
 import { Client, makeKeyring, newLoginKey } from './test/fixtures';
 import { createTestR2 } from './test/r2';
@@ -46,7 +47,7 @@ beforeEach(async () => {
   const db = createTestDb();
   const blobs = createTestR2();
   r2 = blobs.r2;
-  env = { DB: db.db, BLOBS: blobs.bucket };
+  env = { DB: db.db, BLOBS: blobs.bucket, COUNTERS: createTestCounters().namespace };
   alpha = useSpace(await signUp('alpha@example.com'), random(16));
   bravo = useSpace(await signUp('bravo@example.com'), random(16));
 });
