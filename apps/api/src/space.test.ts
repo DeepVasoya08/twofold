@@ -329,6 +329,22 @@ describe('a file still on its way', () => {
     expect(r2.objects.size).toBe(0);
   });
 
+  it('is taken back out if its photo is deleted and started again under the same id', async () => {
+    const photo = { id: newId(), meta: newMeta(), thumbSize: 10, fullSize: 60_000 };
+    expect((await client.request('POST', '/space/photos', photo)).status).toBe(201);
+    const late = slowPut(photo.id, 'full', photo.fullSize);
+    late.feed.enqueue(randomBytes(30_000));
+    await tick();
+    expect((await client.request('DELETE', `/space/photos/${photo.id}`, {})).status).toBe(204);
+    // Started again, the same id names new files, so the late one belongs to nothing.
+    expect((await client.request('POST', '/space/photos', photo)).status).toBe(201);
+    late.feed.enqueue(randomBytes(30_000));
+    late.feed.close();
+    expect((await late.response).status).toBe(404);
+    expect(r2.objects.size).toBe(0);
+    expect(stored()).toBe(photo.thumbSize + photo.fullSize);
+  });
+
   it('never replaces a file its photo was committed with', async () => {
     const thumb = randomBytes(10);
     const original = randomBytes(5_000);
