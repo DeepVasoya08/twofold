@@ -695,13 +695,15 @@ space.post('/albums', async (c) => {
   if ((await countAlbums(c.env.DB, tag)) >= MAX_ALBUMS) {
     return c.json({ error: 'You have the most albums Arcafold allows.' }, 409);
   }
-  if (!(await insertAlbum(c.env.DB, tag, body))) {
+  if (!(await insertAlbum(c.env.DB, tag, body, MAX_ALBUMS))) {
     return c.json({ error: messages.badRequest }, 409);
   }
   return c.body(null, 201);
 });
 
 const albumNotFound = 'That album isn’t here anymore.';
+const sharedAlbumOwnerOnly =
+  'Only the library’s owner can delete an album while it’s shared. Ask them to stop sharing it first.';
 
 /** Replaces an album's sealed metadata (renaming it). */
 space.put('/albums/:id', async (c) => {
@@ -723,7 +725,13 @@ space.delete('/albums/:id', async (c) => {
   if (!id.success || !(await readBody(c, emptySchema))) {
     return c.json({ error: messages.badRequest }, 400);
   }
-  if (!(await deleteAlbum(c.env.DB, c.get('space'), id.data))) {
+  // Deleting a shared album stops its sharing, which only the owner may do (as on the route
+  // below), so someone the library is shared with can delete it only once it isn't shared.
+  const byMember = c.get('member') !== null;
+  if (byMember && (await isAlbumShared(c.env.DB, c.get('space'), id.data))) {
+    return c.json({ error: sharedAlbumOwnerOnly }, 403);
+  }
+  if (!(await deleteAlbum(c.env.DB, c.get('space'), id.data, byMember))) {
     return c.json({ error: albumNotFound }, 404);
   }
   // Nobody keeps seeing an album that's gone.
@@ -984,7 +992,8 @@ space.post('/members', requireOwner, async (c) => {
   }
   const access: MemberAccess = body.access ?? 'view';
   const member = { id: body.id, tokenHash, meta: body.meta, album, access };
-  if (!(await insertMember(c.env.DB, tag, member))) {
+  const cap = album === null ? MAX_MEMBERS : MAX_ALBUM_MEMBERS;
+  if (!(await insertMember(c.env.DB, tag, member, cap))) {
     return c.json({ error: messages.badRequest }, 409);
   }
   return c.body(null, 201);
@@ -1057,7 +1066,7 @@ space.post('/joined', requireOwner, async (c) => {
   if ((await countJoined(c.env.DB, tag)) >= MAX_JOINED) {
     return c.json({ error: 'You’ve joined as many libraries as Arcafold allows.' }, 409);
   }
-  if (!(await insertJoined(c.env.DB, tag, body))) {
+  if (!(await insertJoined(c.env.DB, tag, body, MAX_JOINED))) {
     return c.json({ error: messages.badRequest }, 409);
   }
   return c.body(null, 201);
@@ -1092,7 +1101,7 @@ space.post('/pending-invites', requireOwner, async (c) => {
       409,
     );
   }
-  if (!(await insertPendingInvite(c.env.DB, tag, body))) {
+  if (!(await insertPendingInvite(c.env.DB, tag, body, MAX_PENDING_INVITES))) {
     return c.json({ error: messages.badRequest }, 409);
   }
   return c.body(null, 201);

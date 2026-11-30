@@ -22,6 +22,9 @@ non-negotiable; this document is the threat model and key design as they stand.
   or its JavaScript Detections, if switched on) can't run.
 - API responses get their own, stricter headers (`default-src 'none'`, `X-Frame-Options:
 DENY`, `no-referrer`, `nosniff`, `Cache-Control: no-store`) in `apps/api/src/app.ts`.
+- `/.well-known/security.txt` (RFC 9116) says where to report a security problem: the
+  contact address the legal pages give (`apps/web/src/legal/details.ts`). It is written at
+  build time and runs out a little under a year later, so every deploy renews it.
 - CI runs `pnpm audit --audit-level high` on every PR and push to `main`. An advisory with
   no fixed version, reached only by dev or build tools, may be ignored by its GHSA id under
   `auditConfig.ignoreGhsas` in `pnpm-workspace.yaml`, with a note saying why; take it out
@@ -97,6 +100,14 @@ checksum). It is already uniformly random, so its `master` is a keyed BLAKE2b
 - Setting up a private space from the main library writes a new slot 2, replacing any
   private space that was there (the main library cannot know). The dialog says so to
   everyone, always.
+- **On the phone, the private space's uploads end at the lock.** While photos are on their
+  way, Android shows a progress notification, the same in both spaces. Photos added to the
+  private space stop when Arcafold locks, which takes that notification away, and never get
+  the "N photos added" notice the main library's uploads leave behind: it stays after the
+  lock, and a main library without those photos would give the private space away
+  (`apps/mobile/src/library/close-uploads.ts`). A photo already being sent as it locks
+  (three at most) can't be called back and lands quietly. Android's notification history,
+  where the phone has it turned on, can still list the progress notification for a day.
 
 ### Trade-offs we accepted
 
@@ -114,6 +125,15 @@ checksum). It is already uniformly random, so its `master` is a keyed BLAKE2b
   no photos, keys or passwords, and the setup and change dialogs say so. Closing it would
   need a new construction (ruled out by "never invent crypto") or a private password that
   can only be set at sign-up and never changed; we accepted the gap instead.
+- **A password manager can keep the private password.** Log in and Unlock have one
+  password box for both passwords, so it has to stay an ordinary password box, and a
+  browser's own password manager may offer to save or update the password typed there.
+  Saved, the private password shows to anyone who can open the saved passwords. Its own
+  boxes (setup, change, move) ask the common managers to leave them alone, and the setup box
+  tells people to choose Never whenever a browser or manager offers to save it. On the phone,
+  the unlock box and the move sheet are kept out of Android's autofill altogether; signing
+  in on a new phone still offers autofill. Boxes that aren't password boxes would escape
+  managers, but keyboards learn what's typed in them, which is worse.
 - **A compromised, live server could notice a second login key** when someone logs in with
   the private password on a new device (the stored data still reveals nothing). A
   compromised server could equally serve altered JavaScript, which is the limit of any
@@ -125,8 +145,12 @@ checksum). It is already uniformly random, so its `master` is a keyed BLAKE2b
   nothing ties a space to its owner.
 - **Some ciphertext can be orphaned.** Setting up a private space from the main library
   replaces any existing one without being able to delete its photos, and deleting an
-  account can only wipe spaces whose keys are on the device. What's left can never be
-  decrypted or reached again, but it isn't deleted.
+  account can only wipe spaces whose keys are on the device. What's left isn't deleted, and
+  nobody can decrypt it without keys those devices no longer hold. A replaced private
+  space's files still count against the account's storage; a deleted account's count goes
+  with it. So a modified app that deletes its account without wiping its spaces, and kept
+  their tokens and keys, still reaches them and can sign up again from zero, which gets it
+  no more than signing up with another email address would.
 - **The storage quota keeps a total per account.** Each account may keep its plan's
   storage of ciphertext (1 GB on Free) across every space it uploads to (the total in the
   account's counters, outside the database, and the limit from `billing`; see
@@ -440,7 +464,9 @@ under). It never gets the space key or the space id.
   confirmed) and changeable at any time with `PUT /api/space/members/:id`. The server
   enforces it on every request: a `view` token may only make `GET` requests (and leave), so
   it can view and download but not add, change, favorite or delete anything; an `edit`
-  token can also add, favorite and delete photos, and add, rename and delete albums. A
+  token can also add, favorite and delete photos, and add, rename and delete albums (but
+  not delete an album while it's shared, since that would stop its sharing, which only the
+  owner may do). A
   member asks what it may do with `GET /api/space/membership`, so the app only offers what
   the server will allow; if that can't be read, the app treats the library as view-only.
   Album members are always `view`. Members from before this existed kept `edit`, which is
@@ -875,10 +901,12 @@ so photos can later be found by describing them. The server stores only cipherte
   each other, and may not change the salt or KDF settings.
 - Failed logins (and failed proofs) are limited to 10 per email from one internet address
   per 15 minutes, and 200 per email from all addresses together, counted for unknown emails
-  too. Guessing from one address can't lock anyone else out, and a lockout needs 20
-  addresses. Each attempt is counted, in one statement, before its key is checked (a right
-  key then clears the counts), so parallel requests can't get more guesses than that. The
-  address is stored only as a SHA-256, and every count is deleted once its window passes.
+  too. An IPv6 address counts by its first 64 bits, since one connection is given a whole
+  /64. Only attempts an address's own limit lets through count towards the 200, so guessing
+  from one address can't lock anyone else out, and a lockout needs 20 addresses (or /64s).
+  Each attempt is counted, in one transaction, before its key is checked (a right key then
+  clears the counts), so parallel requests can't get more guesses than that. The address is
+  stored only as a SHA-256, and every count is deleted once its window passes.
 - The Worker keeps no per-request logs or traces (`observability` in
   `apps/api/wrangler.jsonc`), only its own error lines. Request logs would keep every
   request's path, headers and client details at Cloudflare, which could link the private
@@ -886,7 +914,7 @@ so photos can later be found by describing them. The server stores only cipherte
 - **Email is confirmed, and is only a way to reach the owner** ([email.md](email.md)). New
   accounts confirm theirs at sign-up: the code is swapped for a one-use ticket (256 bits,
   kept only as an HMAC, valid an hour) that the sign-up must carry, and sign-up codes are
-  also limited to 20 an hour from one internet address. It
+  also limited to 20 an hour from one internet address (an IPv6 one by its /64). It
   never resets a password or unlocks anything. Codes are stored only as HMACs keyed with a
   Worker secret, bound to the address, limited to 5 tries (counted before each check) and
   10 minutes, with one send a minute and 5 an hour per account, and 5 an hour to any one
@@ -902,6 +930,11 @@ so photos can later be found by describing them. The server stores only cipherte
   and there is no password-change email, since it would date a private space's setup.
 - Input is validated with zod at the API boundary (`apps/api/src/schemas.ts`), including
   exact key sizes and KDF bounds.
+- Each space's limits (people the library or one album is shared with, invites in
+  progress, joined libraries, albums, and changes waiting in a shared folder) are counted
+  in the same statement that adds the row, so requests sent at the same moment can't pass
+  them. The API tests check this with a database stand-in that answers each query on a
+  later tick, as D1 does over the network (`pace` in `apps/api/src/test/d1.ts`).
 - **The server decides who may do what.** Every space request is checked against what its
   token may do, looked up afresh each time (so a change to someone's access applies to their
   next request, whatever their screen still shows): the space's own token, a library member
