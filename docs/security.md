@@ -22,11 +22,17 @@ non-negotiable; this document is the threat model and key design as they stand.
   or its JavaScript Detections, if switched on) can't run.
 - API responses get their own, stricter headers (`default-src 'none'`, `X-Frame-Options:
 DENY`, `no-referrer`, `nosniff`, `Cache-Control: no-store`) in `apps/api/src/app.ts`.
+- `/.well-known/security.txt` (RFC 9116) says where to report a security problem: the
+  contact address the legal pages give (`apps/web/src/legal/details.ts`). It is written at
+  build time and runs out a little under a year later, so every deploy renews it.
 - CI runs `pnpm audit --audit-level high` on every PR and push to `main`. An advisory with
   no fixed version, reached only by dev or build tools, may be ignored by its GHSA id under
   `auditConfig.ignoreGhsas` in `pnpm-workspace.yaml`, with a note saying why; take it out
   once a fix ships.
-- Credentials live only in GitHub secrets (`CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`).
+- Credentials live only in the `production` environment's GitHub secrets
+  (`CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`), which only jobs running on `main` can
+  read ([deployment.md](deployment.md#4-keep-the-token-to-main)). Deploy staging uses
+  the same token, so it builds only `main`, never an unreviewed branch.
 
 ## Key slots
 
@@ -73,7 +79,10 @@ checksum). It is already uniformly random, so its `master` is a keyed BLAKE2b
 - At sign-up slot 2 and verifier 2 are **random bytes** of exactly the same size as real
   ones. A secretbox ciphertext under an unknown key is indistinguishable from random, so
   one copy of the stored keyring looks the same with or without a private space (but two
-  copies can differ; see the trade-offs below).
+  copies can differ; see the trade-offs below). The keyring's `version`, which a change
+  must name so two devices can't overwrite each other, is random too and new on every
+  change, never a count, so one copy doesn't say whether the keyring ever changed
+  (`apps/api/src/keyring-version.ts`).
 - Every change uploads **all three slots and verifiers** together (`PUT
 /api/account/keyring`). Changing the main password, making a new recovery key and setting
   up a private space are the same request. D1 keeps no per-slot columns or timestamps.
@@ -94,6 +103,14 @@ checksum). It is already uniformly random, so its `master` is a keyed BLAKE2b
 - Setting up a private space from the main library writes a new slot 2, replacing any
   private space that was there (the main library cannot know). The dialog says so to
   everyone, always.
+- **On the phone, the private space's uploads end at the lock.** While photos are on their
+  way, Android shows a progress notification, the same in both spaces. Photos added to the
+  private space stop when Arcafold locks, which takes that notification away, and never get
+  the "N photos added" notice the main library's uploads leave behind: it stays after the
+  lock, and a main library without those photos would give the private space away
+  (`apps/mobile/src/library/close-uploads.ts`). A photo already being sent as it locks
+  (three at most) can't be called back and lands quietly. Android's notification history,
+  where the phone has it turned on, can still list the progress notification for a day.
 
 ### Trade-offs we accepted
 
@@ -105,9 +122,21 @@ checksum). It is already uniformly random, so its `master` is a keyed BLAKE2b
   its key. So anyone who can compare two copies of an account's row (a compromised server
   watching the `PUT`, or D1 Time Travel, a backup or an export, which keep earlier copies
   for days) sees when slot 2 alone changed, and so that a private space was set up or its
-  password changed. It reveals nothing else: no photos, keys or passwords. Closing it would
-  need a new construction (ruled out by "never invent crypto") or a private password that can
-  only be set at sign-up and never changed; we accepted the gap instead.
+  password changed. So can someone who knows the main password and saved the keyring from
+  an earlier sign-in, with no server access at all: signing in again gets the new one, and
+  the sign-out every keyring change causes even tells them when. It reveals nothing else:
+  no photos, keys or passwords, and the setup and change dialogs say so. Closing it would
+  need a new construction (ruled out by "never invent crypto") or a private password that
+  can only be set at sign-up and never changed; we accepted the gap instead.
+- **A password manager can keep the private password.** Log in and Unlock have one
+  password box for both passwords, so it has to stay an ordinary password box, and a
+  browser's own password manager may offer to save or update the password typed there.
+  Saved, the private password shows to anyone who can open the saved passwords. Its own
+  boxes (setup, change, move) ask the common managers to leave them alone, and the setup box
+  tells people to choose Never whenever a browser or manager offers to save it. On the phone,
+  the unlock box and the move sheet are kept out of Android's autofill altogether; signing
+  in on a new phone still offers autofill. Boxes that aren't password boxes would escape
+  managers, but keyboards learn what's typed in them, which is worse.
 - **A compromised, live server could notice a second login key** when someone logs in with
   the private password on a new device (the stored data still reveals nothing). A
   compromised server could equally serve altered JavaScript, which is the limit of any
@@ -119,8 +148,12 @@ checksum). It is already uniformly random, so its `master` is a keyed BLAKE2b
   nothing ties a space to its owner.
 - **Some ciphertext can be orphaned.** Setting up a private space from the main library
   replaces any existing one without being able to delete its photos, and deleting an
-  account can only wipe spaces whose keys are on the device. What's left can never be
-  decrypted or reached again, but it isn't deleted.
+  account can only wipe spaces whose keys are on the device. What's left isn't deleted, and
+  nobody can decrypt it without keys those devices no longer hold. A replaced private
+  space's files still count against the account's storage; a deleted account's count goes
+  with it. So a modified app that deletes its account without wiping its spaces, and kept
+  their tokens and keys, still reaches them and can sign up again from zero, which gets it
+  no more than signing up with another email address would.
 - **The storage quota keeps a total per account.** Each account may keep its plan's
   storage of ciphertext (1 GB on Free) across every space it uploads to (`stored_bytes` on
   `accounts`, the limit from `billing`; see [billing.md](billing.md)). Only the total
@@ -199,8 +232,14 @@ other accounts; see [Sharing](#sharing).
   again after R2 stores them). The second file to land commits the photo, and the commit
   itself checks both sizes against what was declared; a separate commit call is a
   fallback. Nothing is listed or served until commit,
-  and a committed photo's files can't be overwritten. Records are at most 2 KiB, previews
-  1 MiB and originals 64 MiB of ciphertext.
+  and a committed photo's files can't be overwritten. A file is only ever stored where
+  none is yet (`If-None-Match: *`, which R2 checks as part of the write), so even an
+  upload that was already under way when its photo was committed can't replace a file
+  afterwards; a retry finds the earlier file and keeps it. Once a file is stored, the
+  upload looks for its photo again and takes the file back out if the photo was deleted
+  meanwhile (deleting removes rows before files, and the upload carries on even if the
+  client disconnects), so no file is left that nothing refers to and nobody is charged
+  for. Records are at most 2 KiB, previews 1 MiB and originals 64 MiB of ciphertext.
 - **Recently deleted.** Deleting a photo first sets a `trashed` flag on its row and
   replaces its sealed record in the same statement (`POST /api/space/trash`); restoring
   clears it (`POST /api/space/trash/restore`). The record carries when it was deleted;
@@ -344,7 +383,9 @@ under). It never gets the space key or the space id.
   confirmed) and changeable at any time with `PUT /api/space/members/:id`. The server
   enforces it on every request: a `view` token may only make `GET` requests (and leave), so
   it can view and download but not add, change, favorite or delete anything; an `edit`
-  token can also add, favorite and delete photos, and add, rename and delete albums. A
+  token can also add, favorite and delete photos, and add, rename and delete albums (but
+  not delete an album while it's shared, since that would stop its sharing, which only the
+  owner may do). A
   member asks what it may do with `GET /api/space/membership`, so the app only offers what
   the server will allow; if that can't be read, the app treats the library as view-only.
   Album members are always `view`. Members from before this existed kept `edit`, which is
@@ -442,7 +483,10 @@ token limited to that album and **the album's own key**, never the space's recor
   revokes everyone it was shared with. Opening the album's Share dialog to invite someone
   lists anything that was missed.
 - **Stopping.** Removing someone revokes their token. **Stop sharing with everyone** also
-  deletes the album's copies and drops its key, so sharing it again uses a new key.
+  deletes the album's copies and drops its key from the album's sealed record, so sharing it
+  again makes a new key. That holds as long as the server keeps the record as written: a
+  compromised server that puts back the record from before could bring the old key back
+  into use (see the trade-offs below).
 - **On the other side.** The grant is kept as a `joined` record like a library, sealed
   under the joiner's owner-only key in the space they joined from. The album and its
   photos appear under Albums → Shared with me and stay out of the timeline.
@@ -588,13 +632,22 @@ This matters for one attack the pin can't stop on its own. The pin lives in the 
 sealed record, on the server. A compromised server that kept an old copy of that record (from
 before the pin) and showed it again, while claiming the inviter's key was never revealed,
 could get a device to reveal a second time, to a joiner key chosen _after_ learning the
-inviter's key from the first reveal. A browser that keeps nothing on the device can't tell an
-old copy from the current one. What the server would then need is a joiner key whose words
-match the joiner's: about 2^44 tries. With a plain hash that is cheap enough to do within
-the 7 days. With the words behind Argon2id it is about 2^44 runs at 64 MiB each: at roughly
-0.2 s per run that is around 10^5 CPU-years, and memory-hard, so far beyond an invite's
-lifetime. So even with a rollback, the server's chance of matching words stays at a guess,
-about 2^-44 per reveal it gets.
+inviter's key from the first reveal. What the server would then need is a joiner key whose
+words match the joiner's: about 2^44 tries. With a plain hash that is cheap enough to do
+within the 7 days. With the words behind Argon2id it is about 2^44 runs at 64 MiB each: at
+roughly 0.2 s per run that is around 10^5 CPU-years (and still hundreds to thousands of
+GPU-years), and memory-hard, so far beyond an invite's lifetime.
+
+Timing such a rollback for _after_ the two people compared the right words, and before the
+inviter taps "They match, share", would need no matching words at all: only that nobody
+reads the new ones. So each device keeps, in memory for as long as the space stays open, the
+joiner key each invite showed there (`SeenJoiners` in `packages/core/src/sharing-pass.ts`),
+and that key wins over the record: a record that lost it gets it back, and a record or an
+invite showing another key ends the invite ("This invite couldn't be verified") instead of
+showing new words. Confirming shares only with the key behind the words on screen
+(`shownJoiner`). A device that never showed the words (another device, or the same one after
+a reload) can't tell an old copy from the current one; there the request shows the new words,
+and the server's chance of making them match stays at a guess, about 2^-44 per reveal it gets.
 
 Every sealed message starts with a purpose label (`hello`, `intro` or `grant`), so one
 can't be replayed as another. Each side's steps need its own secret: the code or link token
@@ -615,21 +668,28 @@ than minutes. A live server can still link the sessions on both sides, as it cou
 
 ### Trade-offs we accepted
 
-### Trade-offs we accepted
-
 - **Stopping sharing is enforced by the server, not by new keys.** A removed member still
   knows the records key (or album key) and the per-photo keys of photos it saw, and could
   decrypt any ciphertext it got hold of later. The server refuses its token from the moment it's
   removed, but a compromised server could still hand it new ciphertext. Rotating the space
-  key on removal would close that and is left for later.
+  key on removal would close that and is left for later. A compromised server could also put
+  back an album's sealed record from before **Stop sharing with everyone**, which brings its
+  dropped key back: photos added to the album afterwards would be sealed under it, and
+  sharing the album again would hand out the same key, so people removed earlier could read
+  them. Putting back a photo's record the same way can list it again in an album or folder it
+  was taken out of. Noticing either needs something the server can't roll back, such as a
+  record kept on each device, and is left for later.
 - **A member can delete photos for everyone**, like the owner. Sharing is for people you
   trust.
 - **The safety phrase is only as good as the comparison.** If nobody checks the words, a
   compromised server could put itself in the middle of that invite.
-- **A rollback can still get a second reveal.** A server that replays the inviter's record
-  from before the pin can get its key revealed again, to a joiner key it chooses. Matching
-  words would then cost about 2^44 Argon2id evaluations (see above), which is out of reach,
-  so this needs an actively malicious server and still comes down to a guess.
+- **A rollback can still get a second reveal where the words weren't shown.** A server that
+  replays the inviter's record from before the pin can get its key revealed again, to a
+  joiner key it chooses. On the device that showed the words, that ends the invite. On
+  another device, or the same one after a reload, the request shows new words: making them
+  match would cost about 2^44 Argon2id evaluations (see above), so this needs an actively
+  malicious server and an inviter who taps "They match, share" without reading the words
+  shown there.
 - **The inviter's name goes to whoever accepts first.** It is sealed to the key that
   accepted, before the words are checked, so someone else holding the link (or a server in
   the middle) learns the inviter's display name, which the server stores in plain text
@@ -768,10 +828,12 @@ so photos can later be found by describing them. The server stores only cipherte
   each other, and may not change the salt or KDF settings.
 - Failed logins (and failed proofs) are limited to 10 per email from one internet address
   per 15 minutes, and 200 per email from all addresses together, counted for unknown emails
-  too. Guessing from one address can't lock anyone else out, and a lockout needs 20
-  addresses. Each attempt is counted, in one statement, before its key is checked (a right
-  key then clears the counts), so parallel requests can't get more guesses than that. The
-  address is stored only as a SHA-256, and every count is deleted once its window passes.
+  too. An IPv6 address counts by its first 64 bits, since one connection is given a whole
+  /64. Only attempts an address's own limit lets through count towards the 200, so guessing
+  from one address can't lock anyone else out, and a lockout needs 20 addresses (or /64s).
+  Each attempt is counted, in one transaction, before its key is checked (a right key then
+  clears the counts), so parallel requests can't get more guesses than that. The address is
+  stored only as a SHA-256, and every count is deleted once its window passes.
 - The Worker keeps no per-request logs or traces (`observability` in
   `apps/api/wrangler.jsonc`), only its own error lines. Request logs would keep every
   request's path, headers and client details at Cloudflare, which could link the private
@@ -779,7 +841,7 @@ so photos can later be found by describing them. The server stores only cipherte
 - **Email is confirmed, and is only a way to reach the owner** ([email.md](email.md)). New
   accounts confirm theirs at sign-up: the code is swapped for a one-use ticket (256 bits,
   kept only as an HMAC, valid an hour) that the sign-up must carry, and sign-up codes are
-  also limited to 20 an hour from one internet address. It
+  also limited to 20 an hour from one internet address (an IPv6 one by its /64). It
   never resets a password or unlocks anything. Codes are stored only as HMACs keyed with a
   Worker secret, bound to the address, limited to 5 tries (counted before each check) and
   10 minutes, with one send a minute and 5 an hour per account, and 5 an hour to any one
@@ -795,6 +857,11 @@ so photos can later be found by describing them. The server stores only cipherte
   and there is no password-change email, since it would date a private space's setup.
 - Input is validated with zod at the API boundary (`apps/api/src/schemas.ts`), including
   exact key sizes and KDF bounds.
+- Each space's limits (people the library or one album is shared with, invites in
+  progress, joined libraries, albums, and changes waiting in a shared folder) are counted
+  in the same statement that adds the row, so requests sent at the same moment can't pass
+  them. The API tests check this with a database stand-in that answers each query on a
+  later tick, as D1 does over the network (`pace` in `apps/api/src/test/d1.ts`).
 - **The server decides who may do what.** Every space request is checked against what its
   token may do, looked up afresh each time (so a change to someone's access applies to their
   next request, whatever their screen still shows): the space's own token, a library member
