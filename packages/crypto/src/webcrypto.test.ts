@@ -10,8 +10,10 @@ import {
   loginVerifier,
   newEmailCode,
   newSessionToken,
+  openRefundKey,
   randomBytes,
   refundTagger,
+  sealRefundKey,
   sessionTokenHash,
   sha256,
   toBase64Url,
@@ -162,5 +164,56 @@ describe('refundTagger', () => {
 
   it('refuses a short token', async () => {
     await expect(refundTagger(randomBytes(15))).rejects.toThrow();
+  });
+});
+
+describe('sealRefundKey', () => {
+  // A space's tokens, before and after it moves, and the key its first uploads were tagged with.
+  const token = randomBytes(16);
+  const refundKey = randomBytes(16);
+
+  it('opens again only with the token it was sealed for', async () => {
+    const sealed = await sealRefundKey(token, refundKey);
+    expect(await openRefundKey(new Uint8Array(token), sealed)).toEqual(refundKey);
+    expect(await openRefundKey(randomBytes(16), sealed)).toBeNull();
+    expect(await openRefundKey(refundKey, sealed)).toBeNull();
+  });
+
+  it('seals the same key differently each time, and never shows it', async () => {
+    const first = await sealRefundKey(token, refundKey);
+    const second = await sealRefundKey(token, refundKey);
+    expect(first).not.toBe(second);
+    for (const sealed of [first, second]) {
+      const bytes = fromBase64Url(sealed) ?? new Uint8Array();
+      expect(bytes).toHaveLength(12 + 16 + 16);
+      expect(bytes.slice(12, 28)).not.toEqual(refundKey);
+    }
+  });
+
+  it('refuses a seal that was changed, cut short or lengthened', async () => {
+    const bytes = fromBase64Url(await sealRefundKey(token, refundKey)) ?? new Uint8Array();
+    for (const index of [0, 12, bytes.length - 1]) {
+      const changed = new Uint8Array(bytes);
+      changed[index] = (changed[index] ?? 0) ^ 1;
+      expect(await openRefundKey(token, toBase64Url(changed))).toBeNull();
+    }
+    expect(await openRefundKey(token, toBase64Url(bytes.slice(0, -1)))).toBeNull();
+    expect(await openRefundKey(token, toBase64Url(bytes.slice(0, 20)))).toBeNull();
+    const longer = new Uint8Array(bytes.length + 1);
+    longer.set(bytes);
+    expect(await openRefundKey(token, toBase64Url(longer))).toBeNull();
+  });
+
+  it('refuses what isn’t a seal', async () => {
+    for (const sealed of ['', 'not base64url!', '-_9', toBase64Url(randomBytes(44))]) {
+      expect(await openRefundKey(token, sealed)).toBeNull();
+    }
+  });
+
+  it('refuses a short token or key', async () => {
+    await expect(sealRefundKey(randomBytes(15), refundKey)).rejects.toThrow();
+    await expect(sealRefundKey(token, randomBytes(15))).rejects.toThrow();
+    const sealed = await sealRefundKey(token, refundKey);
+    await expect(openRefundKey(randomBytes(15), sealed)).rejects.toThrow();
   });
 });

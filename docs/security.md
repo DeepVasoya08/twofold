@@ -96,7 +96,9 @@ main library to a new random space id (`withNewSpaceId` in `packages/crypto/src/
    a test checks that it names every table with a `space` column) and records the old tag
    in `moved_spaces`. Everything after the keyring update is guarded on the keyring's new
    random version, so if the keyring isn't replaced, nothing moves. Files in R2 are named
-   by photo id, not by space, so they stay where they are.
+   by photo id, not by space, so they stay where they are. The key the owner's uploads are
+   tagged with goes along too, sealed for the new token
+   ([below](#who-gets-storage-back)), so their storage still comes back.
 4. From then on the old token reaches nothing: every request with it gets a `410` with
    code `space-moved`, whichever account sends it, so a browser tab still holding the old
    keys can't add photos where nobody would find them. The app locks such a tab, and
@@ -311,12 +313,20 @@ deleted, its storage goes back to that account, whoever deletes it. Storage isn'
 accounts, so the server has to know who uploaded a photo without keeping it.
 
 Each new photo gets a refund tag (`refund_tag` on `photos`): an HMAC of its id keyed with
-the token the upload came with (`refundTagger` in `packages/crypto/src/webcrypto.ts`). That
-is the space's own token for the owner, and a member's own share token for a member. A
-phone's upload-only backup is the owner's and starts without one; the owner's device takes
-the owner's tag for it as it seals it again. The database keeps no token, only each one's
-SHA-256, so from the database a tag can't be made, matched to anyone, or matched to another
-photo's tag: every tag looks random, two photos from one person included.
+the uploader's token (`refundTagger` in `packages/crypto/src/webcrypto.ts`). That is a
+member's own share token for a member. For the owner it is the token the space was first
+used with: the space's own token, until a new main password or recovery key moves the
+library to a new one ([above](#a-new-main-password-or-recovery-key-moves-the-main-library)).
+The move keeps the first token, sealed so that only the new token opens it (`refund_keys`,
+`sealRefundKey`: AES-256-GCM under a key derived from the new token with HKDF-SHA-256),
+and requests with the new token open it to tag and to recognise the owner's uploads, from
+before the move and after. It is kept only while something in the library carries a tag;
+otherwise the new token simply becomes the key. So a private-slot change, which names two
+fresh tokens, leaves no sealed token behind, and can't be told from a move that way. A phone's upload-only backup is the owner's and starts without
+a tag; the owner's device takes the owner's tag for it as it seals it again. The database
+keeps no token in the clear, only each one's SHA-256 and that sealed first token, so from
+the database a tag can't be made, matched to anyone, or matched to another photo's tag:
+every tag looks random, two photos from one person included.
 
 When a photo is deleted, the server makes the tag again with the token of the request
 deleting it:
@@ -333,7 +343,8 @@ deleting it:
 
 An upload abandoned for a day is cleared by the next upload to its space in the same way.
 Wiping a space (the owner's `DELETE /api/space`) gives the owner back their own photos and
-the refunds owed to them, and deletes every other refund along with the space.
+the refunds owed to them, and deletes every other refund along with the space, and its
+sealed first token.
 
 What's left:
 
@@ -350,6 +361,11 @@ What's left:
   and nothing more. A claim's answer only says where the next page starts, which tells
   someone given one album no more than that the space has had over 500 photos deleted by
   someone other than whoever added them.
+- **Whoever held the library's first token can still make the owner's tags.** That is
+  someone who knew the first main password or recovery key and kept the keyring of the time.
+  With a copy of the database too, they could tell the owner's uploads from members'. A
+  move keeps the space key as well, though, so such a copy is open to them anyway
+  ([above](#a-new-main-password-or-recovery-key-moves-the-main-library)).
 
 ## Photo storage
 

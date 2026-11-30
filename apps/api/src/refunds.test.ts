@@ -1,9 +1,16 @@
-import { fromBase64Url, randomBytes, sha256, toBase64Url } from '@arcafold/crypto/webcrypto';
+import {
+  fromBase64Url,
+  openRefundKey,
+  randomBytes,
+  refundTagger,
+  sha256,
+  toBase64Url,
+} from '@arcafold/crypto/webcrypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { SPACE_HEADER } from '@arcafold/types';
-import type { ClaimRefundsResponse, StampResponse } from '@arcafold/types';
+import { KEY_SIZES, SPACE_HEADER } from '@arcafold/types';
+import type { AccountResponse, ClaimRefundsResponse, StampResponse } from '@arcafold/types';
 
 import type { Env } from './env';
 import { PENDING_TTL_MS, REFUND_SCAN } from './routes/space';
@@ -25,6 +32,7 @@ let kim: Client;
 let lee: Client;
 let samToken: string;
 const emails = new Map<Client, string>();
+const loginKeys = new Map<Client, Uint8Array>();
 const memberIds = new Map<Client, string>();
 
 const newId = () => toBase64Url(randomBytes(16));
@@ -34,9 +42,11 @@ const SIZE = 1100;
 
 async function signUp(email: string): Promise<Client> {
   const client = new Client(env);
-  const keyring = await makeKeyring([newLoginKey(), newLoginKey(), newLoginKey()]);
+  const loginKey = newLoginKey();
+  const keyring = await makeKeyring([loginKey, newLoginKey(), newLoginKey()]);
   await client.request('POST', '/auth/signup', { email, name: 'Someone', keyring });
   emails.set(client, email);
+  loginKeys.set(client, loginKey);
   return client;
 }
 
@@ -90,11 +100,37 @@ async function claim(c: Client, after?: string): Promise<ClaimRefundsResponse> {
 
 const refunds = () => sqlite.prepare('SELECT id, size FROM refunds ORDER BY id').all();
 
+const tagOf = (id: string) =>
+  (
+    sqlite.prepare('SELECT refund_tag FROM photos WHERE id = ?').get(id) as {
+      refund_tag: string | null;
+    }
+  ).refund_tag;
+
+/**
+ * Changes Sam's keyring as a new main password or recovery key does, moving the space from
+ * `from` to `to` (Sam's library to a new token, by default). Sam's requests go on with the
+ * token they had; returns the new one.
+ */
+async function moveLibrary(from = samToken, to = newId()): Promise<string> {
+  const account = await (await sam.request('GET', '/account')).json<AccountResponse>();
+  const slot = () => toBase64Url(randomBytes(KEY_SIZES.slot));
+  const res = await sam.request('PUT', '/account/keyring', {
+    loginKey: toBase64Url(loginKeys.get(sam) ?? new Uint8Array()),
+    version: account.version,
+    keyring: { ...account.keyring, slots: [slot(), slot(), account.keyring.slots[2]] },
+    move: { from, to },
+  });
+  expect(res.status).toBe(200);
+  return to;
+}
+
 beforeEach(async () => {
   const db = createTestDb();
   sqlite = db.sqlite;
   counters = createTestCounters();
   emails.clear();
+  loginKeys.clear();
   env = { DB: db.db, BLOBS: createTestR2().bucket, COUNTERS: counters.namespace };
   sam = await signUp('sam@example.com');
   kim = await signUp('kim@example.com');
@@ -195,12 +231,6 @@ describe('a deleted photo’s storage', () => {
     useSpace(phone, uploadToken);
     const [first, second, third] = [await upload(phone), await upload(phone), await upload(phone)];
     expect(stored(sam)).toBe(3 * SIZE);
-    const tagOf = (id: string) =>
-      (
-        sqlite.prepare('SELECT refund_tag FROM photos WHERE id = ?').get(id) as {
-          refund_tag: string | null;
-        }
-      ).refund_tag;
     expect(tagOf(first.id)).toBeNull();
 
     // A member deleting one before Sam's device seals it again: it waits for Sam.
@@ -327,6 +357,115 @@ describe('a deleted photo’s storage', () => {
   });
 });
 
+describe('after a new password or recovery key moves the library', () => {
+  it('still goes straight back to the owner, for photos from before the move and after', async () => {
+    const before = await upload(sam);
+    useSpace(sam, await moveLibrary());
+    const after = await upload(sam);
+    expect(stored(sam)).toBe(2 * SIZE);
+    await remove(sam, before.id);
+    await remove(sam, after.id);
+    expect(stored(sam)).toBe(0);
+    expect(refunds()).toEqual([]);
+  });
+
+  it('still waits for the owner when a member deletes the owner’s photo, before or after', async () => {
+    const [deletedBefore, deletedAfter] = [await upload(sam), await upload(sam)];
+    await remove(kim, deletedBefore.id);
+    useSpace(sam, await moveLibrary());
+    await remove(kim, deletedAfter.id);
+    await claim(kim);
+    expect(stored(kim)).toBe(0);
+    expect(refunds()).toHaveLength(2);
+    await claim(sam);
+    expect(stored(sam)).toBe(0);
+    expect(refunds()).toEqual([]);
+  });
+
+  it('still waits for a member when the owner deletes what the member uploaded', async () => {
+    const theirs = await upload(kim);
+    useSpace(sam, await moveLibrary());
+    await remove(sam, theirs.id);
+    await claim(sam);
+    expect(refunds()).toHaveLength(1);
+    await claim(kim);
+    expect(stored(kim)).toBe(0);
+    expect(refunds()).toEqual([]);
+  });
+
+  it('keeps tagging the owner’s uploads as the first token did, through every move', async () => {
+    const tagFor = await refundTagger(fromBase64Url(samToken) ?? new Uint8Array());
+    const photos = [await upload(sam)];
+    let token = samToken;
+    for (let move = 0; move < 2; move += 1) {
+      token = await moveLibrary(token);
+      useSpace(sam, token);
+      photos.push(await upload(sam));
+    }
+    for (const photo of photos) expect(tagOf(photo.id)).toBe(await tagFor(photo.id));
+    for (const photo of photos) await remove(sam, photo.id);
+    expect(stored(sam)).toBe(0);
+    expect(refunds()).toEqual([]);
+  });
+
+  it('takes a phone’s backup as the owner’s when sealed again after the move', async () => {
+    for (const taggedBefore of [true, false]) {
+      const uploadToken = toBase64Url(randomBytes(16));
+      const added = await sam.request('POST', '/space/upload-tokens', {
+        id: newId(),
+        token: uploadToken,
+      });
+      expect(added.status).toBe(201);
+      const phone = new Client(env);
+      phone.cookie = sam.cookie;
+      useSpace(phone, uploadToken);
+      const kept = taggedBefore ? [await upload(sam)] : [];
+      const backedUp = await upload(phone);
+      const before = samToken;
+      samToken = await moveLibrary();
+      useSpace(sam, samToken);
+      const sealed = await sam.request('PUT', `/space/photos/${backedUp.id}`, { meta: newMeta() });
+      expect(sealed.status).toBe(204);
+      // With something tagged when it moved, the library kept its first token as the key;
+      // with nothing, the new token is the key from then on.
+      const key = taggedBefore ? before : samToken;
+      const tagFor = await refundTagger(fromBase64Url(key) ?? new Uint8Array());
+      expect(tagOf(backedUp.id)).toBe(await tagFor(backedUp.id));
+      await remove(kim, backedUp.id);
+      await claim(sam);
+      expect(stored(sam)).toBe(kept.length * SIZE);
+      for (const photo of kept) await remove(sam, photo.id);
+      expect(stored(sam)).toBe(0);
+    }
+  });
+
+  it('is left alone by a change that names two fresh tokens, as when the library stays put', async () => {
+    const photo = await upload(sam);
+    await moveLibrary(newId(), newId());
+    // Which leaves no key behind, so it can't be told from a move that way.
+    expect(sqlite.prepare('SELECT space FROM refund_keys').all()).toEqual([]);
+    await remove(sam, photo.id);
+    expect(stored(sam)).toBe(0);
+    expect(refunds()).toEqual([]);
+  });
+
+  it('keeps the first token only sealed, for the library’s current token to open', async () => {
+    await upload(sam);
+    const token = await moveLibrary();
+    const rows = sqlite.prepare('SELECT space, sealed FROM refund_keys').all() as {
+      space: string;
+      sealed: string;
+    }[];
+    const tag = toBase64Url(await sha256(fromBase64Url(token) ?? new Uint8Array()));
+    expect(rows.map((row) => row.space)).toEqual([tag]);
+    const sealed = rows[0]?.sealed ?? '';
+    expect(sealed).not.toContain(samToken);
+    const first = fromBase64Url(samToken) ?? new Uint8Array();
+    expect(await openRefundKey(fromBase64Url(token) ?? new Uint8Array(), sealed)).toEqual(first);
+    expect(await openRefundKey(first, sealed)).toBeNull();
+  });
+});
+
 describe('wiping a space', () => {
   it('gives the owner back their photos and refunds, and keeps no refunds', async () => {
     await upload(sam);
@@ -347,5 +486,19 @@ describe('wiping a space', () => {
     expect(refunds()).toEqual([]);
     // What Kim uploaded can't go back to Kim, who can't reach the space anymore.
     expect(stored(kim)).toBe(2 * SIZE);
+  });
+
+  it('after a move, gives the owner back what was theirs from before it, and forgets its key', async () => {
+    await upload(sam);
+    const samsDeletedByKim = await upload(sam);
+    await remove(kim, samsDeletedByKim.id);
+    useSpace(sam, await moveLibrary());
+    await upload(sam);
+    expect(stored(sam)).toBe(3 * SIZE);
+
+    expect((await sam.request('DELETE', '/space', {})).status).toBe(204);
+    expect(stored(sam)).toBe(0);
+    expect(refunds()).toEqual([]);
+    expect(sqlite.prepare('SELECT space FROM refund_keys').all()).toEqual([]);
   });
 });

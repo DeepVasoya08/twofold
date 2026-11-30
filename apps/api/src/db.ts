@@ -5,7 +5,7 @@ import type { DeviceLabel } from './device';
 import { newKeyringVersion } from './keyring-version';
 import { keyringSchema } from './schemas';
 import { moveStatements } from './space-move';
-import type { SpaceMoveTags } from './space-move';
+import type { SpaceMove } from './space-move';
 
 /** An account row with its keyring parsed. */
 export interface AccountRecord {
@@ -107,7 +107,7 @@ export async function updateKeyring(
   expectedVersion: number,
   keyring: Keyring,
   keepSession: string,
-  move: SpaceMoveTags | null = null,
+  move: SpaceMove | null = null,
 ): Promise<number | null> {
   const version = newKeyringVersion();
   // Everything after the first statement runs only if it replaced the keyring: no other

@@ -342,8 +342,15 @@ export async function takeRefunds(
   );
 }
 
+/**
+ * Deletes a space's refunds and its sealed refund key, for wiping it: nothing it tagged is
+ * left, so whatever it adds next starts again from its current token.
+ */
 export async function deleteRefunds(db: D1Database, space: string): Promise<void> {
-  await db.prepare('DELETE FROM refunds WHERE space = ?').bind(space).run();
+  await db.batch([
+    db.prepare('DELETE FROM refunds WHERE space = ?').bind(space),
+    db.prepare('DELETE FROM refund_keys WHERE space = ?').bind(space),
+  ]);
 }
 
 /** Up to `limit` photos of a space, committed or not, for wiping it. */

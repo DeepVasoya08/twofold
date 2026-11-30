@@ -27,8 +27,12 @@ export interface AppEnv {
     /** SHA-256 of this request's session token. */
     session: string;
     space: string;
-    /** The token this request reached the space with, which tags what it uploads. */
-    spaceToken: Uint8Array;
+    /**
+     * What tags this request's uploads (refundTagger): the token it reached the space with,
+     * or for the space's own token, the one the space was first used with (it keeps that one
+     * when it moves to a new token).
+     */
+    refundKey: Uint8Array;
     member: string | null;
     album: string | null;
     /**

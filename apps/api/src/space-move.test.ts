@@ -1,4 +1,4 @@
-import { randomBytes, toBase64Url } from '@arcafold/crypto/webcrypto';
+import { fromBase64Url, openRefundKey, randomBytes, toBase64Url } from '@arcafold/crypto/webcrypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { beforeEach, describe, expect, it } from 'vitest';
 
@@ -138,11 +138,68 @@ describe('moving the main library with a keyring change', () => {
     expect((await changeKeyring({ from: oldToken, to: newToken })).status).toBe(200);
 
     expect(await rowsUnder(oldToken)).toBe(0);
-    expect(await rowsUnder(newToken)).toBe(before);
+    // Every row, and the key the owner's uploads are tagged with, sealed for the new token.
+    expect(await rowsUnder(newToken)).toBe(before + 1);
     expect(await photoIds(owner, newToken)).toEqual(photos);
     useSpace(owner, oldToken);
     await expectMoved(await owner.request('GET', '/space/photos'));
     await expectMoved(await owner.request('GET', '/space/albums'));
+  });
+
+  it('keeps the token its uploads were first tagged with, sealed for the new one only', async () => {
+    await fillLibrary();
+    const bytes = (token: string) => fromBase64Url(token) ?? new Uint8Array();
+    const sealedUnder = async (token: string) =>
+      (
+        sqlite
+          .prepare('SELECT sealed FROM refund_keys WHERE space = ?')
+          .get(await spaceTag(token)) as { sealed: string } | undefined
+      )?.sealed ?? '';
+    expect(await sealedUnder(oldToken)).toBe('');
+
+    const newToken = newId();
+    expect((await changeKeyring({ from: oldToken, to: newToken })).status).toBe(200);
+    const sealed = await sealedUnder(newToken);
+    expect(await openRefundKey(bytes(newToken), sealed)).toEqual(bytes(oldToken));
+    expect(await openRefundKey(bytes(oldToken), sealed)).toBeNull();
+
+    // A second move keeps the first token too.
+    const account = await owner.request('GET', '/account');
+    currentVersion = (await account.json<AccountResponse>()).version;
+    const thirdToken = newId();
+    expect((await changeKeyring({ from: newToken, to: thirdToken })).status).toBe(200);
+    expect(await sealedUnder(newToken)).toBe('');
+    const resealed = await sealedUnder(thirdToken);
+    expect(await openRefundKey(bytes(thirdToken), resealed)).toEqual(bytes(oldToken));
+    expect(await openRefundKey(bytes(newToken), resealed)).toBeNull();
+  });
+
+  it('keeps no key while nothing in the library carries a tag', async () => {
+    const keys = () => sqlite.prepare('SELECT space FROM refund_keys').all();
+    const nextVersion = async () => {
+      const account = await owner.request('GET', '/account');
+      currentVersion = (await account.json<AccountResponse>()).version;
+    };
+    // Nothing uploaded yet, then two fresh tokens as when the library stays put.
+    const newToken = newId();
+    expect((await changeKeyring({ from: oldToken, to: newToken })).status).toBe(200);
+    expect(keys()).toEqual([]);
+    await nextVersion();
+    expect((await changeKeyring({ from: newId(), to: newId() })).status).toBe(200);
+    expect(keys()).toEqual([]);
+
+    // A key kept for a photo goes once the photo has gone and the library moves again.
+    useSpace(owner, newToken);
+    const photo = await upload(owner);
+    await nextVersion();
+    const thirdToken = newId();
+    expect((await changeKeyring({ from: newToken, to: thirdToken })).status).toBe(200);
+    expect(keys()).toEqual([{ space: await spaceTag(thirdToken) }]);
+    useSpace(owner, thirdToken);
+    expect((await owner.request('DELETE', `/space/photos/${photo.id}`, {})).status).toBe(204);
+    await nextVersion();
+    expect((await changeKeyring({ from: thirdToken, to: newId() })).status).toBe(200);
+    expect(keys()).toEqual([]);
   });
 
   it('cuts off someone who kept the old token, whichever account they use', async () => {

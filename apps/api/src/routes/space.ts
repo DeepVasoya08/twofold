@@ -134,7 +134,7 @@ import {
   listUploadTokens,
   uploadTokenQuery,
 } from '../upload-db';
-import { movedQuery } from '../space-move';
+import { movedQuery, ownRefundKey, refundKeyQuery } from '../space-move';
 import { albumStamp, bumpStamp, deleteStamp, readStamp } from '../stamp-db';
 import { requireOwner } from './owner';
 import { people } from './people';
@@ -177,11 +177,12 @@ const requireSpace = createMiddleware<AppEnv>(async (c, next) => {
     return account ? c.json({ error: messages.badRequest }, 400) : sessionEnded(c);
   }
   const hash = toBase64Url(await sha256(bytes));
-  const [session, members, uploaders, moved] = await c.env.DB.batch([
+  const [session, members, uploaders, moved, refundKeys] = await c.env.DB.batch([
     sessionAccountQuery(c.env.DB, sessionHash, now),
     memberByTokenQuery(c.env.DB, hash),
     uploadTokenQuery(c.env.DB, hash),
     movedQuery(c.env.DB, hash),
+    refundKeyQuery(c.env.DB, hash),
   ]);
   const account = sessionAccountFrom(session?.results ?? []);
   if (!account) return sessionEnded(c);
@@ -196,7 +197,7 @@ const requireSpace = createMiddleware<AppEnv>(async (c, next) => {
   }
   c.set('account', account);
   c.set('session', sessionHash);
-  c.set('spaceToken', bytes);
+  c.set('refundKey', bytes);
   c.set('album', member?.album ?? null);
   // A phone's background backup keeps working (it only adds photos); everything else waits
   // until the account has confirmed its email.
@@ -211,6 +212,11 @@ const requireSpace = createMiddleware<AppEnv>(async (c, next) => {
   c.set('space', member?.space ?? hash);
   c.set('member', member?.id ?? null);
   c.set('access', member ? member.access : 'edit');
+  if (!member) {
+    // The space's own token tags its uploads with the token the space was first used with.
+    const sealed = refundKeys?.results[0] as { sealed: string } | undefined;
+    c.set('refundKey', await ownRefundKey(bytes, sealed?.sealed ?? null));
+  }
   return next();
 });
 
@@ -311,7 +317,7 @@ async function uploadedHere(
   photos: readonly { id: string; tag: string | null }[],
 ): Promise<Set<string>> {
   const owner = c.get('member') === null;
-  const tagFor = await refundTagger(c.get('spaceToken'));
+  const tagFor = await refundTagger(c.get('refundKey'));
   const mine = await Promise.all(
     photos.map(async (photo) =>
       photo.tag === null ? owner : photo.tag === (await tagFor(photo.id)),
@@ -496,7 +502,7 @@ space.post('/photos', async (c) => {
   const fromPhone = c.get('access') === 'upload';
   const sealedFor = fromPhone ? { owner: true as const } : album === null ? null : { album };
   // A phone's backup is the owner's, and takes the owner's tag once sealed again.
-  const refundTag = fromPhone ? null : await (await refundTagger(c.get('spaceToken')))(body.id);
+  const refundTag = fromPhone ? null : await (await refundTagger(c.get('refundKey')))(body.id);
   if (!(await insertPendingPhoto(c.env.DB, tag, body, now, sealedFor, refundTag))) {
     await releaseStorage(c, size);
     return c.json({ error: messages.badRequest }, 409);
@@ -642,7 +648,7 @@ space.put('/photos/:id', async (c) => {
   const body = await readBody(c, updateRecordSchema);
   if (!id.success || !body) return c.json({ error: messages.badRequest }, 400);
   const ownerTag =
-    c.get('member') === null ? await (await refundTagger(c.get('spaceToken')))(id.data) : null;
+    c.get('member') === null ? await (await refundTagger(c.get('refundKey')))(id.data) : null;
   if (!(await updatePhotoMeta(c.env.DB, c.get('space'), id.data, body.meta, ownerTag))) {
     return c.json({ error: notFound }, 404);
   }
@@ -910,9 +916,10 @@ space.delete('/albums/:id/removed/:photo', async (c) => {
 
 /**
  * Deletes everything in the space: every photo, its files, every album, its sharing, its
- * upload key and phones' upload tokens, its people and its search vectors. The owner gets
- * back the storage of their own photos, and of refunds owed to them; what members uploaded
- * can't go back to them once they can't reach the space (docs/security.md).
+ * upload key and phones' upload tokens, its people and its search vectors, its refunds and
+ * its sealed refund key. The owner gets back the storage of their own photos, and of refunds
+ * owed to them; what members uploaded can't go back to them once they can't reach the space
+ * (docs/security.md).
  */
 space.delete('/', requireOwner, async (c) => {
   if (!(await readBody(c, emptySchema))) return c.json({ error: messages.badRequest }, 400);
