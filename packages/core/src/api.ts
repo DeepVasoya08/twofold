@@ -9,6 +9,8 @@ import type {
   AccountStorage,
   AlbumItemList,
   AlbumList,
+  BillingPayment,
+  BillingStatus,
   ClaimRefundsResponse,
   CreateFolderEditRequest,
   CreateAlbumRequest,
@@ -33,6 +35,8 @@ import type {
   JoinerView,
   LoginRequest,
   MemberAccess,
+  PaidPlanId,
+  PlanPeriod,
   MemberList,
   MembershipResponse,
   StampResponse,
@@ -49,6 +53,7 @@ import type {
   WordList,
   SignUpRequest,
   SmartFeaturesRequest,
+  SubscribeResponse,
   StoredProfilePhoto,
   UploadKeyResponse,
   UploadTokenList,
@@ -318,6 +323,23 @@ export const api = {
   storage: () => call<AccountStorage>('GET', '/account/storage'),
   signOutDevice: (id: string) =>
     call<undefined>('DELETE', `/account/devices/${encodeURIComponent(id)}`, {}),
+};
+
+/**
+ * The account's plan (docs/billing.md). Account routes, the same in every space. Buying is
+ * only ever offered on the website: the phone apps read `status` and nothing else.
+ */
+export const billingApi = {
+  status: () => call<BillingStatus>('GET', '/account/billing'),
+  payments: () => call<{ payments: BillingPayment[] }>('GET', '/account/billing/payments'),
+  /** A Razorpay subscription for Checkout to open. The plan only changes once it's paid. */
+  subscribe: (plan: PaidPlanId, period: PlanPeriod) =>
+    call<SubscribeResponse>('POST', '/account/billing/subscribe', { plan, period }),
+  /** After Checkout: the server asks Razorpay itself and answers with the plan. */
+  confirm: (subscriptionId: string) =>
+    call<BillingStatus>('POST', '/account/billing/confirm', { subscriptionId }),
+  /** Stops renewals; the plan runs to the end of the time paid for. */
+  cancel: () => call<BillingStatus>('POST', '/account/billing/cancel', {}),
 };
 
 /**

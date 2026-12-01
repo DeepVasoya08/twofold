@@ -1,0 +1,17 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // The payment page Worker (src/pay, docs/billing.md): serves pay.arcafold.com only, where
+  // Razorpay Checkout runs apart from the app. No bindings, no secrets, no storage. The
+  // custom domain pay.arcafold.com is added to it once in Cloudflare's dashboard.
+  "name": "arcafold-pay",
+  "main": "src/pay/index.ts",
+  "compatibility_date": "2026-10-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  // Its own console errors only; no per-request logs or traces.
+  "observability": {
+    "enabled": true,
+    "logs": { "invocation_logs": false },
+    "traces": { "enabled": false },
+  },
+}

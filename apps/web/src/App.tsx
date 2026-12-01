@@ -22,6 +22,7 @@ import { People } from './screens/People';
 import { Person } from './screens/Person';
 import { PhotoViewer } from './screens/PhotoViewer';
 import { Privacy } from './screens/Privacy';
+import { Plans } from './screens/Plans';
 import { RecentlyDeleted } from './screens/RecentlyDeleted';
 import { Recover } from './screens/Recover';
 import { RecoveryKey } from './screens/RecoveryKey';
@@ -58,6 +59,7 @@ const titles: Record<Route['name'], string> = {
   person: 'People · Arcafold',
   photo: 'Photo · Arcafold',
   settings: 'Settings · Arcafold',
+  plans: 'Plans · Arcafold',
   import: 'Import photos · Arcafold',
   share: 'Share · Arcafold',
   join: 'Invite · Arcafold',
@@ -170,6 +172,12 @@ function Screen({ route }: { route: Route }) {
       return (
         <AppShell>
           <Settings />
+        </AppShell>
+      );
+    case 'plans':
+      return (
+        <AppShell>
+          <Plans />
         </AppShell>
       );
     case 'import':
