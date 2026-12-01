@@ -48,21 +48,17 @@ button { padding: 10px 18px; border: 0; border-radius: 999px; background: var(--
  */
 export const PAGE_SCRIPT = `(function () {
   'use strict';
-  var params = new URLSearchParams(location.hash.slice(1));
-  history.replaceState(null, '', location.pathname);
-  var sub = params.get('sub') || '';
-  var key = params.get('key') || '';
   var title = document.getElementById('title');
   var message = document.getElementById('message');
   var again = document.getElementById('again');
+  var sub = '';
+  var key = '';
+  var loaded = false;
+  var started = false;
   function show(heading, text, retry) {
     title.textContent = heading;
     message.textContent = text;
     again.hidden = !retry;
-  }
-  if (!/^sub_[A-Za-z0-9]{1,40}$/.test(sub) || !/^rzp_(test|live)_[A-Za-z0-9]{1,40}$/.test(key)) {
-    show('This payment link isn’t complete', 'Go back to Arcafold and choose your plan again.', false);
-    return;
   }
   function open() {
     var checkout = new window.Razorpay({
@@ -83,10 +79,46 @@ export const PAGE_SCRIPT = `(function () {
     });
     checkout.open();
   }
+  function startWhenReady() {
+    if (loaded && sub && !started) {
+      started = true;
+      open();
+    }
+  }
+  // Arcafold opens this tab at once and adds the payment's details to the fragment a moment
+  // later, once its server has set the payment up. The fragment never reaches a server, and
+  // is cleared from the address bar as soon as it is read.
+  function readFragment() {
+    if (!location.hash) return false;
+    var params = new URLSearchParams(location.hash.slice(1));
+    history.replaceState(null, '', location.pathname);
+    var nextSub = params.get('sub') || '';
+    var nextKey = params.get('key') || '';
+    if (!/^sub_[A-Za-z0-9]{1,40}$/.test(nextSub) || !/^rzp_(test|live)_[A-Za-z0-9]{1,40}$/.test(nextKey)) {
+      show('This payment link isn’t complete', 'Go back to Arcafold and choose your plan again.', false);
+      return true;
+    }
+    if (started) return true;
+    sub = nextSub;
+    key = nextKey;
+    startWhenReady();
+    return true;
+  }
+  if (!readFragment()) {
+    show('Getting your payment ready…', 'This takes a few seconds.', false);
+    window.addEventListener('hashchange', readFragment);
+    setTimeout(function () {
+      if (!sub) show('This payment link isn’t complete', 'Go back to Arcafold and choose your plan again.', false);
+    }, 60000);
+  }
   again.addEventListener('click', open);
+  // Razorpay's script loads while Arcafold sets the payment up.
   var script = document.createElement('script');
   script.src = '${CHECKOUT_SCRIPT}';
-  script.onload = open;
+  script.onload = function () {
+    loaded = true;
+    startWhenReady();
+  };
   script.onerror = function () {
     show('Razorpay can’t be reached', 'Check your connection, then reload this page.', false);
   };

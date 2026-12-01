@@ -19,12 +19,15 @@ export function payUrl(subscriptionId: string, keyId: string, origin = PAY_ORIGI
 }
 
 /**
- * Opens an empty tab straight away, while the click still allows it, to send to the payment
- * page once the subscription exists. The tab can't reach back into this one. Null if the
- * browser blocked it.
+ * Opens the payment page straight away, while the click still allows a new tab. It says it's
+ * getting ready until the subscription exists and `payUrl` is set as the tab's address (only
+ * the fragment changes, so the page doesn't reload). The tab is cut off from this one before
+ * it leaves this origin, so it can't reach back. Null if the browser blocked it.
  */
-export function openPayTab(): Window | null {
+export function openPayTab(origin = PAY_ORIGIN): Window | null {
   const tab = window.open('', '_blank');
-  if (tab) tab.opener = null;
+  if (!tab) return null;
+  tab.opener = null;
+  tab.location.href = `${origin}/checkout`;
   return tab;
 }

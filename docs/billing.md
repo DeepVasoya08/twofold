@@ -197,11 +197,14 @@ Razorpay Checkout needs Razorpay's own script in the page. That script never run
 arcafold.com, where decrypted photos, keys and the session live. It runs on a separate origin
 served by its own Worker, `arcafold-pay` (`apps/api/src/pay`, `wrangler.pay.jsonc`):
 
-1. **Choose** opens an empty tab at once (so the browser allows it) and cuts it off from
-   Arcafold's tab (`opener = null`), then asks the server for a subscription.
-2. The tab goes to `https://pay.arcafold.com/checkout#sub=…&key=…`. The fragment never reaches
-   a server, and the page clears it from the address bar straight away. If the browser
-   blocked the tab, Plans shows an **Open payment page** link instead.
+1. **Choose** opens a tab at once (so the browser allows it), cuts it off from Arcafold's tab
+   (`opener = null`) and sends it to `https://pay.arcafold.com/checkout`, which says it is
+   getting the payment ready and starts loading Razorpay's script. Meanwhile the app asks the
+   server for a subscription.
+2. The app then sets the tab's address to `…/checkout#sub=…&key=…`. Only the fragment changes,
+   so the page doesn't reload. The fragment never reaches a server, and the page clears it
+   from the address bar straight away. If the browser blocked the tab, Plans shows an **Open
+   payment page** link instead.
 3. The page checks both ids, loads Razorpay Checkout and opens it. When it's paid, the page
    tells the buyer to go back and closes itself.
 4. Arcafold stays open and unlocked in its own tab. While it waits, it asks the server every

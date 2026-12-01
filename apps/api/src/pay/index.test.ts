@@ -1,3 +1,4 @@
+import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
 
 import { APP_ORIGIN, PAY_CSP, handlePay } from './index';
@@ -49,5 +50,88 @@ describe('the pay Worker', () => {
     const res = handlePay(new Request('http://pay.arcafold.com/checkout'));
     expect(res.status).toBe(308);
     expect(res.headers.get('location')).toBe('https://pay.arcafold.com/checkout');
+  });
+});
+
+describe('the payment page script', () => {
+  /** Runs PAGE_SCRIPT against a tiny stand-in for the browser. */
+  function run(hash: string) {
+    const elements = {
+      title: { textContent: '' },
+      message: { textContent: '' },
+      again: { hidden: true, addEventListener: () => undefined },
+    };
+    const listeners: Record<string, () => void> = {};
+    const appended: { src?: string; onload?: () => void }[] = [];
+    const opened: Record<string, unknown>[] = [];
+    const location = { hash, pathname: '/checkout' };
+    class Razorpay {
+      constructor(options: Record<string, unknown>) {
+        opened.push(options);
+      }
+      open() {
+        return undefined;
+      }
+    }
+    const win = {
+      Razorpay,
+      addEventListener: (type: string, fn: () => void) => {
+        listeners[type] = fn;
+      },
+      close: () => undefined,
+    };
+    const doc = {
+      getElementById: (id: keyof typeof elements) => elements[id],
+      createElement: () => ({}),
+      head: { appendChild: (el: { src?: string; onload?: () => void }) => appended.push(el) },
+    };
+    const history = {
+      replaceState: () => {
+        location.hash = '';
+      },
+    };
+    const timers: (() => void)[] = [];
+    runInNewContext(PAGE_SCRIPT, {
+      window: win,
+      document: doc,
+      location,
+      history,
+      URLSearchParams,
+      setTimeout: (fn: () => void) => timers.push(fn),
+    });
+    return { elements, listeners, appended, opened, location, timers };
+  }
+
+  it('says it is getting ready until Arcafold adds the payment to the fragment', () => {
+    const page = run('');
+    expect(page.elements.title.textContent).toBe('Getting your payment ready…');
+    expect(page.appended[0]?.src).toBe(CHECKOUT_SCRIPT);
+    page.appended[0]?.onload?.();
+    expect(page.opened).toEqual([]);
+
+    page.location.hash = '#sub=sub_Abc123&key=rzp_test_Key1';
+    page.listeners.hashchange?.();
+    expect(page.location.hash).toBe('');
+    expect(page.opened[0]).toMatchObject({ key: 'rzp_test_Key1', subscription_id: 'sub_Abc123' });
+  });
+
+  it('opens Razorpay once its script loads when the details came with the page', () => {
+    const page = run('#sub=sub_Abc123&key=rzp_test_Key1');
+    expect(page.opened).toEqual([]);
+    page.appended[0]?.onload?.();
+    expect(page.opened).toHaveLength(1);
+  });
+
+  it('refuses details that aren’t a subscription and a key, and gives up after a minute', () => {
+    const bad = run('#sub=evil&key=rzp_test_Key1');
+    bad.appended[0]?.onload?.();
+    expect(bad.opened).toEqual([]);
+    expect(bad.elements.title.textContent).toBe('This payment link isn’t complete');
+
+    const late = run('');
+    late.timers.forEach((fn) => {
+      fn();
+    });
+    expect(late.elements.title.textContent).toBe('This payment link isn’t complete');
   });
 });
