@@ -6,6 +6,10 @@
  *   seal <input> <output>                 Seals a database export to BACKUP_PUBLIC_KEY.
  *   open <input> <output> <secret-key-file>
  *                                         Opens a sealed export with the offline secret key.
+ *   redact <file>                         Prints a saved command output with every link
+ *                                         removed. `wrangler d1 export` prints a one-hour
+ *                                         download link to the unsealed export, and the
+ *                                         repository's Actions logs are public.
  *
  * See docs/backups.md for where each step runs.
  */
@@ -18,10 +22,22 @@ const USAGE = `Usage:
   backup keygen <secret-key-file>
   backup seal <input> <output>        (needs BACKUP_PUBLIC_KEY)
   backup open <input> <output> <secret-key-file>
+  backup redact <file>
 `;
 
 export class UsageError extends Error {
   override name = 'UsageError';
+}
+
+/**
+ * A link, or any word carrying a presigned URL's parameters (`X-Amz-Signature=…`), with
+ * whatever is attached to it, such as terminal colour codes.
+ */
+const LINK = /\S*(?:https?:\/\/|x-amz-)\S*/gi;
+
+/** Returns the text with every link replaced, so that none reaches a public log. */
+export function withoutLinks(text: string): string {
+  return text.replace(LINK, '[link removed]');
 }
 
 /** Makes a key pair, saves the secret key (readable by its owner only), returns the public key. */
@@ -57,6 +73,9 @@ export async function run(args: readonly string[], env: NodeJS.ProcessEnv): Prom
   if (command === 'open' && rest.length === 3 && rest[0] && rest[1] && rest[2]) {
     await open(rest[2], rest[0], rest[1]);
     return `Opened ${rest[0]} to ${rest[1]}.\n`;
+  }
+  if (command === 'redact' && rest.length === 1 && rest[0]) {
+    return withoutLinks(await readFile(rest[0], 'utf8'));
   }
   throw new UsageError(USAGE);
 }

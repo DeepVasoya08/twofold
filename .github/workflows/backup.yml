@@ -68,7 +68,19 @@ jobs:
           name="d1/$(date -u +%Y-%m-%dT%H%MZ).sealed"
           plain="$RUNNER_TEMP/d1.sql"
           sealed="$RUNNER_TEMP/d1.sealed"
-          pnpm exec wrangler d1 export DB --remote --output "$plain"
+          # The export prints a one-hour download link to the unsealed database, and this
+          # repository's Actions logs are public, so its output goes to a file that is shown
+          # with every link removed.
+          export_log="$RUNNER_TEMP/d1-export.log"
+          status=0
+          pnpm exec wrangler d1 export DB --remote --output "$plain" > "$export_log" 2>&1 || status=$?
+          pnpm -s backup redact "$export_log"
+          rm -f "$export_log"
+          if [ "$status" -ne 0 ]; then
+            rm -f "$plain"
+            echo "::error::The D1 export failed (exit code $status)."
+            exit "$status"
+          fi
           pnpm -s backup seal "$plain" "$sealed"
           rm -f "$plain"
           pnpm exec wrangler r2 object put "$BACKUP_BUCKET/$name" --file "$sealed" --remote

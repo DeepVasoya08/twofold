@@ -51,7 +51,10 @@ than runs can copy. It logs only counts, never file names.
 
 `.github/workflows/backup.yml` runs at 20:30 UTC (02:00 in India) and on demand:
 
-1. `wrangler d1 export DB --remote` writes the whole database as SQL on the runner.
+1. `wrangler d1 export DB --remote` writes the whole database as SQL on the runner. Its
+   output goes to a file and is shown with every link removed (`backup redact`): it
+   includes a one-hour download link to the unsealed export, and the repository's Actions
+   logs are public.
 2. `pnpm --filter @arcafold/api backup seal` seals it to the `BACKUP_PUBLIC_KEY` variable
    (`@arcafold/crypto/backup`: a fresh secretstream key, sealed with `crypto_box_seal`). The
    plain export is deleted on the runner and never uploaded.
