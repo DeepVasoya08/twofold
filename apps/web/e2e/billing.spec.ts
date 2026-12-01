@@ -30,6 +30,8 @@ class FakeBilling {
   subscribes: unknown[] = [];
   readonly paidUntil = Date.now() + 30 * DAY;
   paymentList: BillingPayment[] = [];
+  /** Settles when the subscribe answer may go out, so the waiting tab can be looked at. */
+  holdSubscribe: Promise<unknown> = Promise.resolve();
 
   status(): BillingStatus {
     const base = { graceUntil: null, paymentFailed: false, available: true, scheduled: null };
@@ -110,7 +112,8 @@ class FakeBilling {
       const plan = new URL(route.request().url()).searchParams.get('plan') as PaidPlanId;
       return json(route, this.change(plan));
     });
-    await page.route('**/api/account/billing/subscribe', (route) => {
+    await page.route('**/api/account/billing/subscribe', async (route) => {
+      await this.holdSubscribe;
       const body = route.request().postDataJSON() as { plan: PaidPlanId };
       this.subscribes.push(body);
       this.pending = body.plan;
@@ -151,9 +154,17 @@ test('buying a plan opens the payment page in a new tab, then shows the plan, pa
   await expect(page.getByText('Yearly Max is coming soon')).toBeVisible();
   await page.getByRole('radio', { name: 'Monthly' }).click();
 
+  let answer: (value: unknown) => void = Boolean;
+  billing.holdSubscribe = new Promise((resolve) => {
+    answer = resolve;
+  });
   const popup = page.waitForEvent('popup');
   await page.getByRole('button', { name: 'Choose Plus' }).click();
   const payTab = await popup;
+  // The tab says what it's waiting for, instead of staying blank.
+  await expect(payTab.getByRole('heading', { name: 'Getting your payment ready…' })).toBeVisible();
+  expect(payTab.url()).toBe('about:blank');
+  answer(undefined);
   await expect.poll(() => payTab.url()).toContain('https://pay.arcafold.com/checkout#');
   const fragment = new URLSearchParams(new URL(payTab.url()).hash.slice(1));
   expect(fragment.get('sub')).toBe(SUBSCRIPTION);
