@@ -250,6 +250,9 @@ export const subscribeSchema = z.strictObject({
   period: z.enum(PLAN_PERIODS),
 });
 
+/** GET /account/billing/change?plan=&period=: what choosing a plan would do. */
+export const planChangeQuerySchema = subscribeSchema;
+
 /** POST /account/billing/confirm, after Razorpay Checkout closes. */
 export const confirmSubscriptionSchema = z.strictObject({
   subscriptionId: z.string().regex(/^sub_[A-Za-z0-9]{1,40}$/),

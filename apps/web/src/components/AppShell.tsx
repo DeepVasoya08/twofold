@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { useAccount, useMe } from '../app/account';
+import { useBilling } from '../app/billing';
 import { useProfile } from '../app/profile';
 import { Link, useRouter } from '../app/router';
 import { paths } from '../app/routes';
@@ -34,6 +35,8 @@ const nav: {
    * Albums and Recently deleted from Settings.
    */
   wideOnly?: boolean;
+  /** Shown only once the account has made a payment. */
+  paymentsOnly?: boolean;
 }[] = [
   {
     to: paths.gallery,
@@ -74,6 +77,14 @@ const nav: {
     wideOnly: true,
   },
   {
+    to: paths.payments,
+    label: 'Payments',
+    icon: 'receipt',
+    match: (path) => path === paths.payments,
+    wideOnly: true,
+    paymentsOnly: true,
+  },
+  {
     to: paths.settings,
     label: 'Settings',
     icon: 'settings',
@@ -100,6 +111,7 @@ export function AppShell({ children, uploadAlbumId }: AppShellProps) {
   const { lock: lockAccount } = useAccount();
   const me = useMe();
   const { photo } = useProfile();
+  const hasPayments = useBilling().status?.hasPayments === true;
   const { openDialog: openUpload } = useUploads();
   const isPrivate = space === 'private';
   const searchInput = useRef<HTMLInputElement>(null);
@@ -138,21 +150,23 @@ export function AppShell({ children, uploadAlbumId }: AppShellProps) {
           <span className="shell__label">Upload</span>
         </button>
         <nav className="shell__nav" aria-label="Main">
-          {nav.map((item) => {
-            const active = item.match(pathname);
-            return (
-              <Link
-                key={item.to}
-                to={item.to}
-                className={`shell__nav-link${active ? ' is-active' : ''}`}
-                aria-current={active ? 'page' : undefined}
-                title={collapsed ? item.label : undefined}
-              >
-                <Icon name={item.icon} size={20} filled={active && item.icon === 'heart'} />
-                <span className="shell__label">{item.label}</span>
-              </Link>
-            );
-          })}
+          {nav
+            .filter((item) => hasPayments || !item.paymentsOnly)
+            .map((item) => {
+              const active = item.match(pathname);
+              return (
+                <Link
+                  key={item.to}
+                  to={item.to}
+                  className={`shell__nav-link${active ? ' is-active' : ''}`}
+                  aria-current={active ? 'page' : undefined}
+                  title={collapsed ? item.label : undefined}
+                >
+                  <Icon name={item.icon} size={20} filled={active && item.icon === 'heart'} />
+                  <span className="shell__label">{item.label}</span>
+                </Link>
+              );
+            })}
         </nav>
         <button
           type="button"

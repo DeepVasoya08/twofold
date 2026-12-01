@@ -134,3 +134,48 @@
   color: var(--text-2);
   font-size: 13px;
 }
+
+.plans__notice--warning,
+.plans__current--ending {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.plans__current {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 16px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.plans__current-text {
+  flex: 1;
+  min-width: 200px;
+  margin: 0;
+}
+
+.plans__danger {
+  color: var(--danger);
+}
+
+.plans__dialog-warning,
+.plans__dialog-note {
+  margin: 0 0 16px;
+  font-size: 14px;
+}
+
+.plans__dialog-warning {
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.plans__dialog-note {
+  color: var(--text-2);
+}

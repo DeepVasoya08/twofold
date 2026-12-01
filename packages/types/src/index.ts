@@ -287,6 +287,48 @@ export interface BillingStatus {
   paymentFailed: boolean;
   /** Whether Razorpay is set up on this server; plans can't be bought until it is. */
   available: boolean;
+  /**
+   * A plan already paid for (its mandate set up) that starts when the current one ends: a
+   * switch to a smaller plan or period, or keeping a cancelled plan. Null if none.
+   */
+  scheduled: ScheduledPlan | null;
+  /** Whether the account has any payment, paid or failed (payment history has lines). */
+  hasPayments: boolean;
+}
+
+/** A plan that starts later, set up in advance (`BillingStatus.scheduled`). */
+export interface ScheduledPlan {
+  plan: PaidPlanId;
+  period: PlanPeriod;
+  /** When it starts and first charges (ms): the end of the current plan's paid time. */
+  startsAt: number;
+}
+
+/**
+ * What choosing a plan would do, from `GET /api/account/billing/change`. Worked out by the
+ * server, which works it out again when the plan is chosen.
+ * - `new`: no plan now; it starts and charges at once.
+ * - `upgrade`: a bigger plan starts at once. `upfront` pays for it until `startsAt`, less the
+ *   unused time of the current plan; it then renews at its full price from `startsAt`.
+ * - `switch`: a smaller plan, or the same plan with another period, starts at `startsAt`.
+ * - `resume`: the cancelled current plan carries on from `startsAt`.
+ */
+export interface PlanChange {
+  kind: 'new' | 'upgrade' | 'switch' | 'resume';
+  plan: PaidPlanId;
+  period: PlanPeriod;
+  /** When the new plan's first full charge is (ms), or null when it charges at once. */
+  startsAt: number | null;
+  /** What is charged now for an upgrade, in paise; null otherwise. */
+  upfront: number | null;
+  /** The full price, in paise, charged each period from `startsAt` (or now). */
+  price: number;
+}
+
+/** `POST /api/account/billing/confirm`: the plan, and whether that subscription is paid. */
+export interface ConfirmResponse extends BillingStatus {
+  /** Whether Razorpay has the subscription as paid or set up (no longer waiting for Checkout). */
+  confirmed: boolean;
 }
 
 /** `POST /api/account/billing/subscribe`: what the browser opens Razorpay Checkout with. */
@@ -298,6 +340,9 @@ export interface SubscribeResponse {
 
 export const PAYMENT_STATUSES = ['paid', 'failed', 'refunded'] as const;
 export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
+
+export const PAYMENT_KINDS = ['plan', 'upgrade'] as const;
+export type PaymentKind = (typeof PAYMENT_KINDS)[number];
 
 /** One line of `GET /api/account/billing/payments`, newest first. */
 export interface BillingPayment {
@@ -312,6 +357,11 @@ export interface BillingPayment {
   refunded: number;
   currency: string;
   status: PaymentStatus;
+  /**
+   * `plan`: a plan's regular charge. `upgrade`: the one-off charge for moving to a bigger plan
+   * before the next renewal (the difference for the rest of the period).
+   */
+  kind: PaymentKind;
   /** Ours, in order (ARC-2026-00001); only paid payments get one. */
   invoiceNumber: string | null;
 }

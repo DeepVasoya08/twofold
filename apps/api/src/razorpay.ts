@@ -172,21 +172,72 @@ function asSubscription(data: unknown): RazorpaySubscription {
 /** How many times a subscription charges before it ends: about ten years. */
 const TOTAL_COUNT: Readonly<Record<PlanPeriod, number>> = { monthly: 120, yearly: 10 };
 
-/** Creates a subscription that starts as soon as the buyer pays in Checkout. */
+/** When a subscription starts, for a plan change (see plan-change.ts). */
+export interface SubscriptionStart {
+  /** The first full charge (ms). Until then Checkout only sets up the mandate. */
+  startsAt: number;
+  /** Charged when Checkout sets up the mandate (paise), for an upgrade; or null. */
+  upfront: number | null;
+}
+
+/**
+ * Creates a subscription for Checkout. Without `start` it charges as soon as the buyer pays;
+ * with it, the first full charge is at `start.startsAt`, and Checkout charges only
+ * `start.upfront` (an upgrade's difference) or, without one, a token Razorpay refunds.
+ */
 export async function createSubscription(
   setup: RazorpaySetup,
   planId: string,
   period: PlanPeriod,
   ref: string,
+  start: SubscriptionStart | null = null,
 ): Promise<RazorpaySubscription> {
-  return asSubscription(
-    await call(setup, 'POST', '/subscriptions', {
-      plan_id: planId,
-      total_count: TOTAL_COUNT[period],
-      customer_notify: 1,
-      notes: { ref },
+  const body: Record<string, unknown> = {
+    plan_id: planId,
+    total_count: TOTAL_COUNT[period],
+    customer_notify: 1,
+    notes: { ref },
+  };
+  if (start) {
+    body.start_at = Math.floor(start.startsAt / 1000);
+    if (start.upfront !== null) {
+      body.addons = [{ item: { name: 'Plan upgrade', amount: start.upfront, currency: 'INR' } }];
+    }
+  }
+  return asSubscription(await call(setup, 'POST', '/subscriptions', body));
+}
+
+const invoiceListSchema = z.object({
+  items: z.array(
+    z.object({
+      status: z.string().max(32),
+      payment_id: z.string().max(64).nullish(),
     }),
+  ),
+});
+
+/**
+ * The payments made against a subscription's invoices, as Razorpay has them. Used to find an
+ * upgrade's up-front charge, which comes with no notification of its own.
+ */
+export async function fetchSubscriptionPayments(
+  setup: RazorpaySetup,
+  id: string,
+): Promise<RazorpayPayment[]> {
+  const parsed = invoiceListSchema.safeParse(
+    await call(setup, 'GET', `/invoices?subscription_id=${encodeURIComponent(id)}`),
   );
+  if (!parsed.success) throw new RazorpayError(null);
+  const payments: RazorpayPayment[] = [];
+  for (const invoice of parsed.data.items) {
+    if (!invoice.payment_id || !/^pay_[A-Za-z0-9]{1,40}$/.test(invoice.payment_id)) continue;
+    const payment = paymentSchema.safeParse(
+      await call(setup, 'GET', `/payments/${invoice.payment_id}`),
+    );
+    if (!payment.success) throw new RazorpayError(null);
+    payments.push(payment.data);
+  }
+  return payments;
 }
 
 export async function fetchSubscription(

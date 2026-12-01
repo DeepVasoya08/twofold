@@ -37,6 +37,8 @@ export type Route =
   | { name: 'settings' }
   /** The paid plans, monthly or yearly, and buying one (website only, never the phone apps). */
   | { name: 'plans' }
+  /** Payment history and invoices (website only, like Plans). */
+  | { name: 'payments' }
   /** Bringing photos in from a Google Photos export. */
   | { name: 'import' }
   /** Inviting someone to the library, or to one album, folder or file (`albumId`). */
@@ -90,6 +92,7 @@ export const paths = {
   },
   settings: '/settings',
   plans: '/settings/plans',
+  payments: '/payments',
   import: '/settings/import',
   /** The import screen, showing Apple Photos' steps first. */
   importFrom: (from: 'apple') => `/settings/import?from=${from}`,
@@ -141,6 +144,7 @@ const staticRoutes: Record<string, Route> = {
   '/people': { name: 'people' },
   '/settings': { name: 'settings' },
   '/settings/plans': { name: 'plans' },
+  '/payments': { name: 'payments' },
   '/settings/import': { name: 'import' },
   '/settings/share': { name: 'share', albumId: null },
   '/join': { name: 'join-code' },

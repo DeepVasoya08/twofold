@@ -33,7 +33,7 @@ import { SearchSettings } from '../components/SearchSettings';
 import type { IconName } from '../components/Icon';
 import { ProfileDialog } from '../components/ProfileDialog';
 import { ChangeEmailDialog } from '../components/ChangeEmailDialog';
-import { PlanSettings } from '../components/PlanSettings';
+import { PlanRow } from '../components/PlanRow';
 import { StorageMeter } from '../components/StorageMeter';
 import { api } from '@arcafold/core/api';
 import { onVisibleAgain } from '../lib/when-visible';
@@ -518,6 +518,7 @@ export function Settings() {
             shared with you.
           </p>
         </div>
+        <PlanRow billing={billing} />
         <Row
           icon="trash"
           title="Recently deleted"
@@ -539,10 +540,6 @@ export function Settings() {
             </button>
           }
         />
-      </Section>
-
-      <Section title="Plan and billing">
-        <PlanSettings billing={billing} />
       </Section>
 
       <Section title="Import">

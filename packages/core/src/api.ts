@@ -11,6 +11,8 @@ import type {
   AlbumList,
   BillingPayment,
   BillingStatus,
+  ConfirmResponse,
+  PlanChange,
   ClaimRefundsResponse,
   CreateFolderEditRequest,
   CreateAlbumRequest,
@@ -335,11 +337,22 @@ export const billingApi = {
   /** A Razorpay subscription for Checkout to open. The plan only changes once it's paid. */
   subscribe: (plan: PaidPlanId, period: PlanPeriod) =>
     call<SubscribeResponse>('POST', '/account/billing/subscribe', { plan, period }),
+  /** What choosing a plan would do now: start at once, upgrade for the difference, or switch later. */
+  change: (plan: PaidPlanId, period: PlanPeriod) =>
+    call<PlanChange>(
+      'GET',
+      `/account/billing/change?${new URLSearchParams([
+        ['plan', plan],
+        ['period', period],
+      ]).toString()}`,
+    ),
   /** After Checkout: the server asks Razorpay itself and answers with the plan. */
   confirm: (subscriptionId: string) =>
-    call<BillingStatus>('POST', '/account/billing/confirm', { subscriptionId }),
+    call<ConfirmResponse>('POST', '/account/billing/confirm', { subscriptionId }),
   /** Stops renewals; the plan runs to the end of the time paid for. */
   cancel: () => call<BillingStatus>('POST', '/account/billing/cancel', {}),
+  /** Undoes a plan change set up for later (a switch, or keeping a cancelled plan). */
+  cancelScheduled: () => call<BillingStatus>('POST', '/account/billing/scheduled/cancel', {}),
 };
 
 /**

@@ -66,6 +66,7 @@ export function redirectFor(
     case 'photo':
     case 'settings':
     case 'plans':
+    case 'payments':
     case 'import':
     case 'share':
       if (status === 'unlocked') return null;
