@@ -1,0 +1,136 @@
+.plans__notice {
+  margin: 0 0 16px;
+  padding: 12px 16px;
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  color: var(--text-2);
+}
+
+.plans__waiting {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 16px;
+  padding: 14px 16px;
+  border-radius: var(--radius);
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+.plans__waiting-text {
+  flex: 1;
+  display: grid;
+  gap: 2px;
+  min-width: 200px;
+}
+
+.plans__waiting-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.plans__period {
+  display: inline-flex;
+  gap: 4px;
+  margin: 0 0 16px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--surface-2);
+}
+
+.plans__period-option {
+  padding: 8px 16px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.plans__period-option.is-active {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-sm);
+}
+
+.plans__list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.plan-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.plan-card.is-current {
+  border-color: var(--accent);
+}
+
+.plan-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.plan-card__name {
+  margin: 0;
+  font-size: 18px;
+}
+
+.plan-card__badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.plan-card__storage {
+  margin: 4px 0 0;
+  font-family: var(--font-display);
+  font-size: 28px;
+  font-weight: 700;
+}
+
+.plan-card__price {
+  margin: 0;
+  font-weight: 600;
+}
+
+.plan-card__note {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+.plan-card__choose {
+  margin-top: auto;
+  align-self: stretch;
+}
+
+.plan-card__price + .plan-card__choose,
+.plan-card__note + .plan-card__choose {
+  margin-top: 12px;
+}
+
+.plans__fine-print {
+  margin: 20px 4px 0;
+  color: var(--text-2);
+  font-size: 13px;
+}

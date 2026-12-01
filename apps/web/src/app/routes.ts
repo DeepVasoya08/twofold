@@ -35,6 +35,8 @@ export type Route =
   | { name: 'person'; groupId: string }
   | { name: 'photo'; photoId: string }
   | { name: 'settings' }
+  /** The paid plans, monthly or yearly, and buying one (website only, never the phone apps). */
+  | { name: 'plans' }
   /** Bringing photos in from a Google Photos export. */
   | { name: 'import' }
   /** Inviting someone to the library, or to one album, folder or file (`albumId`). */
@@ -87,6 +89,7 @@ export const paths = {
     return from && from.kind !== 'all' ? `${base}?from=${formatContext(from)}` : base;
   },
   settings: '/settings',
+  plans: '/settings/plans',
   import: '/settings/import',
   /** The import screen, showing Apple Photos' steps first. */
   importFrom: (from: 'apple') => `/settings/import?from=${from}`,
@@ -137,6 +140,7 @@ const staticRoutes: Record<string, Route> = {
   '/search': { name: 'search' },
   '/people': { name: 'people' },
   '/settings': { name: 'settings' },
+  '/settings/plans': { name: 'plans' },
   '/settings/import': { name: 'import' },
   '/settings/share': { name: 'share', albumId: null },
   '/join': { name: 'join-code' },

@@ -527,6 +527,10 @@ name, parent?, deletedAt? }`: it has a `name` rather than an album's `title`, so
   signature over the raw body checks out, and a plan only changes from Razorpay's own state
   (fetched by the server), never from what the browser says. Razorpay's keys are Worker
   secrets, and payloads are never logged. See [billing.md](billing.md).
+- **Razorpay's script never runs on arcafold.com.** Checkout runs on pay.arcafold.com, a
+  separate origin served by its own Worker with no bindings, which only Razorpay's hosts may
+  reach (its CSP). The app opens it in a new tab cut off from the app's tab, and passes the
+  subscription in the fragment, which the page clears. arcafold.com's own CSP is unchanged.
 - **Deleting the account** first wipes every space the device holds keys for (the open
   one, the other one if its password was typed this session, and the one the confirming
   password opens), then the account.

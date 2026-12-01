@@ -128,9 +128,52 @@ In Razorpay's dashboard: create the five plans at the prices in `PLAN_PRICES_INR
 a webhook to `https://arcafold.com/api/billing/razorpay` with the `subscription.*` and
 `refund.processed` events.
 
+## On the web
+
+Everything about buying lives on the website. The phone apps never show a price, a plan to
+buy or a link to one (store rules); they only show the plan and storage used.
+
+- **Settings → Plan and billing** (`components/PlanSettings.tsx`) shows the plan, its price and
+  whether it renews, ends or had a failed payment, with **Get more storage** (or **Plans**)
+  while Razorpay is set up, **Cancel plan**, and the payment history. It reads the same in
+  both spaces.
+- **Plans** (`/settings/plans`, `screens/Plans.tsx`) lists Free, Plus, Pro and Max, monthly or
+  yearly. Yearly Max says it is coming soon. With a paid plan, changing plan is not offered
+  yet: cancel, then buy once the plan ends.
+- **Invoices** open from payment history in a dialog with our invoice number, the account's
+  name and email, the plan and the amount. **Print or save as PDF** uses the browser's print
+  window, which prints the invoice alone. No PDF library is needed.
+
+### Paying on pay.arcafold.com
+
+Razorpay Checkout needs Razorpay's own script in the page. That script never runs on
+arcafold.com, where decrypted photos, keys and the session live. It runs on a separate origin
+served by its own Worker, `arcafold-pay` (`apps/api/src/pay`, `wrangler.pay.jsonc`):
+
+1. **Choose** opens an empty tab at once (so the browser allows it) and cuts it off from
+   Arcafold's tab (`opener = null`), then asks the server for a subscription.
+2. The tab goes to `https://pay.arcafold.com/checkout#sub=…&key=…`. The fragment never reaches
+   a server, and the page clears it from the address bar straight away. If the browser
+   blocked the tab, Plans shows an **Open payment page** link instead.
+3. The page checks both ids, loads Razorpay Checkout and opens it. When it's paid, the page
+   tells the buyer to go back and closes itself.
+4. Arcafold stays open and unlocked in its own tab. While it waits, it asks the server every
+   few seconds, and whenever the tab comes back, to confirm the subscription with Razorpay
+   (`POST /account/billing/confirm`). **I've paid** asks at once.
+
+The pay Worker serves only `/checkout`, `/checkout.js` and `/checkout.css`, each with a policy
+that allows Razorpay's hosts and nothing else. Every other address goes to arcafold.com. It has
+no bindings or secrets, sees no Arcafold cookie (those belong to arcafold.com alone) and stores
+nothing. `deploy.yml` deploys it after the backup Worker.
+
+**One-time setup:** in Cloudflare, go to Workers & Pages → `arcafold-pay` → Settings →
+Domains & Routes and add the custom domain `pay.arcafold.com`. This can only be done after the
+first deploy has created the Worker.
+
 ## Still to come
 
 Upgrades and downgrades (a new subscription, the old one cancelled, unused days refunded),
-yearly Max as a one-time payment, then the web's Plans page, Settings → Plan and billing,
-payment history and invoices, the phone apps' plan display, and billing emails. Refund and
+yearly Max as a one-time payment, resuming a cancelled plan, a public Plans page for people
+who aren't signed in, the phone apps' plan display, billing emails, and the Terms and Privacy
+wording for payments. Refund and
 dispute rules aren't decided yet.
