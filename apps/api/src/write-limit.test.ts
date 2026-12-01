@@ -111,8 +111,8 @@ describe('the daily limit on what an account adds to the database', () => {
     await newAlbum(sam);
     sqlite
       .prepare(
-        `INSERT INTO billing (account_id, plan, storage_bytes, paid_until, updated_at)
-         VALUES (?, 'plus', ?, ?, 0)`,
+        `INSERT INTO billing (source_id, account_id, plan, storage_bytes, paid_until, updated_at)
+         VALUES ('sub_test', ?, 'plus', ?, ?, 0)`,
       )
       .run(accountId('sam@example.com'), PLAN_STORAGE.plus, Date.now() + 86_400_000);
     setSpent(FREE_DAILY_WRITE_BYTES);
