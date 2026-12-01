@@ -5,6 +5,7 @@ import { SPACE_HEADER } from '@arcafold/types';
 
 import { app } from './app';
 import type { Env } from './env';
+import { createTestCounters } from './test/counters';
 import { createTestDb } from './test/d1';
 import { Client, makeKeyring, newLoginKey } from './test/fixtures';
 import { createTestR2 } from './test/r2';
@@ -32,13 +33,16 @@ const RULES: Record<string, readonly Who[]> = {
   'POST /space/photos/:id/commit': UPLOADS,
   'PUT /space/photos/:id': LIBRARY_EDIT,
   'DELETE /space/photos/:id': ALBUM_EDIT,
+  'POST /space/refunds': ALBUM_READ,
   'GET /space/trash': LIBRARY_EDIT,
   'POST /space/trash': LIBRARY_EDIT,
   'POST /space/trash/restore': LIBRARY_EDIT,
   'GET /space/albums': ALBUM_READ,
   'POST /space/albums': LIBRARY_EDIT,
   'PUT /space/albums/:id': LIBRARY_EDIT,
-  'DELETE /space/albums/:id': LIBRARY_EDIT,
+  // The album these run against is shared, and deleting it would stop its sharing: only
+  // the owner may. Library editors may delete an album that isn't (album-sharing.test.ts).
+  'DELETE /space/albums/:id': OWNER,
   'PUT /space/albums/:id/shared': LIBRARY_EDIT,
   'DELETE /space/albums/:id/shared': OWNER,
   'GET /space/albums/:id/items': LIBRARY_READ,
@@ -102,7 +106,11 @@ let album: string;
 const tokens = new Map<Who, string>();
 
 beforeEach(async () => {
-  env = { DB: createTestDb().db, BLOBS: createTestR2().bucket };
+  env = {
+    DB: createTestDb().db,
+    BLOBS: createTestR2().bucket,
+    COUNTERS: createTestCounters().namespace,
+  };
   owner = new Client(env);
   const keyring = await makeKeyring([newLoginKey(), newLoginKey(), newLoginKey()]);
   await owner.request('POST', '/auth/signup', { email: 'sam@example.com', name: 'Sam', keyring });

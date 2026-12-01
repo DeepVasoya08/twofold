@@ -1,4 +1,4 @@
-import { fileExtension } from '../file-types';
+import { cleanFileName, fileExtension } from '../file-types';
 import { extensionOf } from '../photo-types';
 
 /**
@@ -20,6 +20,16 @@ export function takenName(takenAt: string): string {
   return `${localDate(date)} ${time}`;
 }
 
+/**
+ * The name of a photo saved straight from the viewer, which hands the browser the decrypted
+ * original as it is: when it was taken, without dots (`2026-10-19 14-32-05`), so that the
+ * browser adds the extension of the file's own type. Never anything that names the photo,
+ * like its id.
+ */
+export function viewerSaveName(takenAt: string): string {
+  return takenName(takenAt).replace(/\./g, '-');
+}
+
 /** A file's own name split into its base and extension (without the dot). */
 function splitName(name: string): { base: string; extension: string } {
   const length = fileExtension(name).length;
@@ -36,9 +46,11 @@ export interface CopyDetails {
 }
 
 function nameParts({ takenAt, type, name: own }: CopyDetails): { base: string; extension: string } {
+  // A file's name is cleaned once more where it becomes a file or zip entry on the device,
+  // so a name with folders or `..` in it can never save outside where it's meant to go.
   return own === undefined
     ? { base: takenName(takenAt), extension: extensionOf(type) }
-    : splitName(own);
+    : splitName(cleanFileName(own));
 }
 
 /**

@@ -50,8 +50,13 @@ everything from one origin, so there is no CORS and the CSP's `connect-src` need
   (`run_worker_first`); other paths are answered from assets when a file matches, and
   unknown `/api/*` routes return 404 rather than the app shell. Stores and serves
   ciphertext; never receives plaintext photos, passwords, or keys. R2 object keys are
-  random IDs. D1 holds metadata. Schema changes are SQL files in `apps/api/migrations`,
-  applied on deploy.
+  random names the server picks for each upload. D1 holds metadata, keyed by space and id:
+  ids are unique only within their space. Schema changes are SQL files in
+  `apps/api/migrations`, applied on deploy. Each account's running counts (its storage
+  total, what it added to the database today, its wrong invite codes) live outside D1, in a
+  Durable Object per account (`AccountCounters` in `src/counters.ts`, bound as `COUNTERS`),
+  so the database's history can't line accounts up with spaces
+  ([security.md](security.md#account-totals-live-outside-the-database)).
   A second Worker, `arcafold-backup` (`src/backup`, `wrangler.backup.jsonc`), has no
   routes: every hour it copies photo files into the backup bucket
   ([backups.md](backups.md)).
@@ -68,7 +73,7 @@ everything from one origin, so there is no CORS and the CSP's `connect-src` need
   - `/api/space/*`: one space's encrypted photos and albums, addressed by the
     `x-arcafold-space` header. Uploads are two steps: `POST /photos` (id, sealed metadata,
     sizes), then `PUT /photos/:id/thumb` and `/full` together (ciphertext, streamed to R2 at
-    `photos/<id>/<part>`). Whichever file lands second sees the other and commits the photo,
+    `photos/<blob>/<part>`, where `blob` is the photo row's random name for its files). Whichever file lands second sees the other and commits the photo,
     answering `{ committed: true }`; `POST /photos/:id/commit` is only a fallback for when
     neither saw the other. Also listing (paged by id),
     downloads, `GET /thumbs?ids=a,b,c` (up to 48 encrypted previews in one response, each
@@ -77,6 +82,9 @@ everything from one origin, so there is no CORS and the CSP's `connect-src` need
     out as it's read, so the browser can show it before the rest arrive), metadata updates,
     deletes, albums (`POST /albums`, `PUT /albums/:id` to replace an album's sealed title,
     `DELETE /albums/:id`, which keeps its photos), and `DELETE /api/space` to wipe a space.
+    A photo deleted by someone other than whoever uploaded it leaves a refund, which the
+    uploader's apps take with `POST /refunds` each time they list the library (see
+    [security.md](security.md#who-gets-storage-back)).
     Shared albums: `PUT /albums/:id/shared` (the title sealed under the album's own key),
     `DELETE /albums/:id/shared` (owner only: stops sharing with everyone), and
     `GET /albums/:id/items`, `PUT` and `DELETE /albums/:id/items/:photo` (which photos the
@@ -90,7 +98,8 @@ everything from one origin, so there is no CORS and the CSP's `connect-src` need
     albums) and `/pending-invites` (invites
     this space has in progress, on either side: list, add, replace, remove). `DELETE /membership` lets a
     member leave. A token given one album only reaches `GET /photos`, `/albums`, `/thumbs`,
-    `/photos/:id/:part` (that album's listed photos) and `DELETE /membership`. See
+    `/photos/:id/:part` (that album's listed photos), `POST /refunds` and
+    `DELETE /membership`. See
     [security.md](security.md#photo-storage).
   - `/api/invites/*`: the invite rendezvous. The inviter creates an invite and drives it by
     a private handle (`GET /:handle`, `/reveal`, `/grant`, `DELETE`); the joiner drives it
@@ -105,8 +114,11 @@ everything from one origin, so there is no CORS and the CSP's `connect-src` need
     `albums`, `album_items`, `members`, `joined`, `pending_invites`, `face_segments`,
     `people`, `search_segments`, `search_words` and `smart_albums` (keyed by space, never
     by account), and `invites` (up to a week, keyed by hashes of the code, link and handle).
-  - API tests run the real migrations on Node's built-in SQLite (`src/test/d1.ts`) and an
-    in-memory R2 (`src/test/r2.ts`).
+  - API tests run the real migrations on Node's built-in SQLite (`src/test/d1.ts`), an
+    in-memory R2 (`src/test/r2.ts`) and the real account counters on in-memory storage
+    (`src/test/counters.ts`). The SQLite stand-in answers at once; a test of a race sets its
+    `pace` to slow, so each query answers on a later tick and requests sent together
+    interleave as they do against D1.
 
 ## Local development
 

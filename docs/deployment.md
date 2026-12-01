@@ -30,6 +30,12 @@ It deploys the exact commit CI tested, in this order:
 The job stops at the first failing step. Fix the cause and use **Re-run jobs** on the
 failed Deploy run.
 
+The Cloudflare token and account ID are given only to the steps that use them (migrations,
+the two deploys and setting the email secret), never to installing packages or building, so
+a package's install script or build step can't read them. The Python packages that build
+Smart search's resources are pinned by hash (`apps/web/scripts/search-resources/requirements.txt`),
+so pip installs exactly the files that were checked.
+
 Nightly database backups run in a separate workflow (`backup.yml`) with their own token;
 setup and restore are in [backups.md](backups.md). A separate staging copy, deployed by
 hand, is described in [staging.md](staging.md).
@@ -67,7 +73,10 @@ Keep the ID that `wrangler d1 create` prints (`database_id = "…"`); step 3 nee
 `wrangler d1 list` shows it again later.
 
 The Worker itself needs no setup; the first `wrangler deploy` creates it. Leave Workers
-Builds (Git integration) off for it, because GitHub Actions deploys it.
+Builds (Git integration) off for it, because GitHub Actions deploys it. Its Durable Object
+(`AccountCounters`, each account's storage total and counts) needs none either:
+`wrangler deploy` creates it from `migrations` in `apps/api/wrangler.jsonc`, and Durable
+Objects take the Worker's own permissions, so the token below needs nothing more.
 
 ### 2. Create the Cloudflare API token
 
@@ -89,38 +98,42 @@ or in the output of `pnpm exec wrangler whoami`.
 
 ### 3. Configure GitHub
 
-In the repository, open **Settings → Secrets and variables → Actions**:
+The Deploy, Backup and Deploy staging workflows declare `environment: production`. Open
+**Settings → Environments → production** (create it with that exact name if the first
+deploy has not run yet):
 
-| Kind     | Tab           | Name                          | Value                                              |
-| -------- | ------------- | ----------------------------- | -------------------------------------------------- |
-| Secret   | **Secrets**   | `CLOUDFLARE_API_TOKEN`        | the token from step 2                              |
-| Secret   | **Secrets**   | `CLOUDFLARE_ACCOUNT_ID`       | your Cloudflare account ID                         |
-| Variable | **Variables** | `D1_DATABASE_ID`              | the ID from `wrangler d1 create`                   |
-| Variable | **Variables** | `SITE_URL` (optional)         | the public origin, e.g. `https://arcafold.example` |
-| Variable | **Variables** | `GOOGLE_CLIENT_ID` (optional) | the OAuth client ID from step 6                    |
+| Where                 | Name                          | Value                                              |
+| --------------------- | ----------------------------- | -------------------------------------------------- |
+| Environment secrets   | `CLOUDFLARE_API_TOKEN`        | the token from step 2                              |
+| Environment secrets   | `CLOUDFLARE_ACCOUNT_ID`       | your Cloudflare account ID                         |
+| Environment variables | `D1_DATABASE_ID`              | the ID from `wrangler d1 create`                   |
+| Environment variables | `SITE_URL` (optional)         | the public origin, e.g. `https://arcafold.example` |
+| Environment variables | `GOOGLE_CLIENT_ID` (optional) | the OAuth client ID from step 6                    |
 
 `D1_DATABASE_ID` must be a **variable**, not a secret: the workflow reads
 `vars.D1_DATABASE_ID`, so a secret with that name is invisible to it and the
 "Configure D1 database ID" step fails with "Repository variable D1_DATABASE_ID is not
-set". It is not sensitive; it only identifies the database to the account.
+set". It is not sensitive; it only identifies the database to the account. Variables may
+live on the repository instead (**Settings → Secrets and variables → Actions**); secrets
+must not, so delete any repository secret with one of these names.
 
-Repository-level secrets and variables are the simplest choice. They are visible to the
-deploy job even though it runs in the `production` environment.
+### 4. Keep the token to `main`
 
-### 4. The `production` environment (optional gate)
+On the same **production** environment page:
 
-The deploy job declares `environment: production`. GitHub creates that environment
-automatically on the first deploy, so there is nothing to set up for deploys to work.
+- set **Deployment branches and tags** to **Selected branches and tags → `main`**;
+- optionally, add yourself under **Required reviewers** to approve each deploy.
 
-To add a manual approval or restrict deploys to `main`, open **Settings → Environments
-→ production** (create it with that exact name if the first deploy has not run yet) and:
+This keeps the token to code that has reached `main`. A repository secret can be read by a
+workflow on any branch, so anyone (or any app) that can push a branch could write a
+workflow that reads it. An environment secret limited to `main` reaches only jobs that run
+on `main`: Deploy (after CI passes on `main`), the nightly Backup, and Deploy staging,
+which builds only `main`.
 
-- add yourself under **Required reviewers** to approve each deploy, and
-- set **Deployment branches and tags** to **Selected branches → `main`**.
-
-If you prefer, you can store the two secrets and the variable on the `production`
-environment instead of the repository. Environment values override repository values
-of the same name, so keep them in one place only to avoid stale duplicates.
+Protect `main` itself too: **Settings → Rules → Rulesets → New branch ruleset**, target
+`main`, and turn on **Restrict deletions**, **Block force pushes** and **Require a pull
+request before merging**, so nothing reaches `main`, and so production, without a pull
+request.
 
 ### 5. Custom domain (optional)
 
@@ -138,13 +151,23 @@ The product's domain is `arcafold.com`. Moving to it, in order:
 1. Add `arcafold.com` to Cloudflare as a zone (change the nameservers at the registrar to
    the two Cloudflare shows), then add it as a Custom Domain on the `arcafold` Worker as
    above. Add `www.arcafold.com` too if you want it.
-2. Set `SITE_URL` to `https://arcafold.com` and redeploy.
+2. Set `SITE_URL` to `https://arcafold.com` and redeploy. Production's `workers.dev`
+   address is off (`workers_dev: false` in `wrangler.jsonc`), so the custom domain is the
+   only way in. In the zone's **SSL/TLS → Edge Certificates**, turn on **Always Use HTTPS**
+   and **HSTS**: static pages are served before the Worker runs, so only that setting sends
+   a plain-http visit to https (the Worker itself refuses the API over http).
 3. Google Photos (step 6): add `https://arcafold.com` as an Authorized JavaScript origin and
    `https://arcafold.com/import/google/done` as a redirect URI, and set the home page and
    privacy policy links on the consent screen to the new domain. Keep the workers.dev
    entries until nobody uses that address.
 4. Search Console: add a **Domain** property for `arcafold.com` (DNS verification works now)
    and re-request Google's branding review.
+
+Leave Cloudflare's **Web Analytics** and **JavaScript Detections** (under Security → Bots)
+off for the zone. Both add a script to every page. The CSP blocks them, but if one ran it
+would report each page's address, album and photo ids included, which the Privacy page
+says Arcafold doesn't collect. `apps/web/src/headers.test.ts` keeps the CSP from letting
+them in.
 
 ### 6. Google Photos connection (optional)
 

@@ -52,6 +52,15 @@ export function newSessionToken(): string {
   return toBase64Url(randomBytes(32));
 }
 
+/**
+ * A new random name (128 bits), base64url, that stands for something without saying which
+ * thing it is: what R2 calls a photo's files, or what an address in the web app calls a
+ * photo or album.
+ */
+export function newRandomName(): string {
+  return toBase64Url(randomBytes(16));
+}
+
 /** What the server stores for a session token, so a database leak does not leak sessions. */
 export async function sessionTokenHash(token: string): Promise<string> {
   return toBase64Url(await sha256(new TextEncoder().encode(token)));
@@ -173,4 +182,104 @@ export async function webhookSignatureMatches(
 /** The signature `webhookSignatureMatches` accepts; for tests and local replays only. */
 export async function webhookSignature(secret: string, body: string): Promise<string> {
   return toHex(await hmacSha256Raw(secret, body));
+}
+
+/** The shortest token accepted for tagging uploads (space tokens are 16 random bytes). */
+export const REFUND_TOKEN_MIN_BYTES = 16;
+
+/**
+ * Tags each upload with whoever made it, so that its storage can go back to them when
+ * someone else deletes it (docs/security.md#who-gets-storage-back). Returns what gives a
+ * photo's tag: an HMAC of its id, keyed with the uploader's token: a member's own share
+ * token, or for the space's own uploads the token it was first used with, which it keeps
+ * when it moves (sealRefundKey). Only a request that holds that token makes the same tag
+ * again. The database keeps no token in the clear, only each one's SHA-256, so a copy of it
+ * can't tell whose a tag is, nor that two photos came from the same person.
+ */
+export async function refundTagger(
+  token: Uint8Array,
+): Promise<(photoId: string) => Promise<string>> {
+  if (token.length < REFUND_TOKEN_MIN_BYTES) throw new Error('The token is too short.');
+  const encoder = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    'raw',
+    new Uint8Array(token),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign'],
+  );
+  return async (photoId) =>
+    toBase64Url(
+      new Uint8Array(
+        await crypto.subtle.sign('HMAC', key, encoder.encode(`arcafold refund tag\n${photoId}`)),
+      ),
+    );
+}
+
+/** Bytes of the random nonce in front of a sealed refund key. */
+const SEALED_REFUND_KEY_NONCE_BYTES = 12;
+/** Bytes of the AES-GCM tag after a sealed refund key's ciphertext. */
+const SEALED_REFUND_KEY_TAG_BYTES = 16;
+
+/** The AES-256-GCM key that seals a space's refund key for `token` (HKDF-SHA-256 of it). */
+async function refundKeySealer(token: Uint8Array) {
+  if (token.length < REFUND_TOKEN_MIN_BYTES) throw new Error('The token is too short.');
+  const base = await crypto.subtle.importKey('raw', new Uint8Array(token), 'HKDF', false, [
+    'deriveKey',
+  ]);
+  return crypto.subtle.deriveKey(
+    {
+      name: 'HKDF',
+      hash: 'SHA-256',
+      salt: new Uint8Array(0),
+      info: new TextEncoder().encode('arcafold refund key seal'),
+    },
+    base,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['encrypt', 'decrypt'],
+  );
+}
+
+/**
+ * Seals a space's refund key (the token its own uploads are tagged with, refundTagger) for
+ * the token it is moving to, so that only a request with that token can open it again
+ * (openRefundKey). A new main password or recovery key gives the main library a new token;
+ * its uploads keep the tags of the old one, so the old one goes with it, sealed like this
+ * (docs/security.md#who-gets-storage-back). AES-256-GCM with a random nonce, under a key
+ * derived from the token with HKDF-SHA-256. Returns base64url of the nonce and ciphertext.
+ */
+export async function sealRefundKey(token: Uint8Array, refundKey: Uint8Array): Promise<string> {
+  if (refundKey.length < REFUND_TOKEN_MIN_BYTES) throw new Error('The refund key is too short.');
+  const key = await refundKeySealer(token);
+  const nonce = crypto.getRandomValues(new Uint8Array(SEALED_REFUND_KEY_NONCE_BYTES));
+  const ciphertext = new Uint8Array(
+    await crypto.subtle.encrypt({ name: 'AES-GCM', iv: nonce }, key, new Uint8Array(refundKey)),
+  );
+  const sealed = new Uint8Array(nonce.length + ciphertext.length);
+  sealed.set(nonce);
+  sealed.set(ciphertext, nonce.length);
+  return toBase64Url(sealed);
+}
+
+/**
+ * Opens a refund key sealed for `token` (sealRefundKey). Returns null for another token, a
+ * changed or cut seal, or anything that isn't one.
+ */
+export async function openRefundKey(token: Uint8Array, sealed: string): Promise<Uint8Array | null> {
+  const bytes = fromBase64Url(sealed);
+  const minimum =
+    SEALED_REFUND_KEY_NONCE_BYTES + REFUND_TOKEN_MIN_BYTES + SEALED_REFUND_KEY_TAG_BYTES;
+  if (!bytes || bytes.length < minimum) return null;
+  const key = await refundKeySealer(token);
+  try {
+    const opened = await crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: bytes.slice(0, SEALED_REFUND_KEY_NONCE_BYTES) },
+      key,
+      bytes.slice(SEALED_REFUND_KEY_NONCE_BYTES),
+    );
+    return new Uint8Array(opened);
+  } catch {
+    return null;
+  }
 }

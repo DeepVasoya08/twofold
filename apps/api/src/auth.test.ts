@@ -6,6 +6,7 @@ import type { AccountResponse, Keyring } from '@arcafold/types';
 
 import type { Env } from './env';
 import { MAX_EMAIL_FAILURES, MAX_FAILURES } from './proof';
+import { createTestCounters } from './test/counters';
 import { createTestDb } from './test/d1';
 import type { RoundTrips } from './test/d1';
 import { Client, makeKeyring, newLoginKey } from './test/fixtures';
@@ -23,7 +24,7 @@ beforeEach(async () => {
   const test = createTestDb();
   sqlite = test.sqlite;
   trips = test.trips;
-  env = { DB: test.db, BLOBS: {} as R2Bucket };
+  env = { DB: test.db, BLOBS: {} as R2Bucket, COUNTERS: createTestCounters().namespace };
   client = new Client(env);
   keys = [newLoginKey(), newLoginKey(), newLoginKey()];
   keyring = await makeKeyring(keys);
@@ -42,7 +43,7 @@ describe('POST /api/auth/signup', () => {
       email: EMAIL,
       name: 'Sam',
       smartFeatures: null,
-      version: 1,
+      version: expect.any(Number) as number,
       keyring,
       emailVerified: false,
       mustVerifyEmail: false,
@@ -51,6 +52,17 @@ describe('POST /api/auth/signup', () => {
       /^__Host-arcafold_session=[\w-]{43}; Max-Age=2592000; Path=\/; HttpOnly; Secure; SameSite=Strict$/,
     );
     expect((await client.request('GET', '/account')).status).toBe(200);
+  });
+
+  it('starts each keyring at a random version, so a copy can’t show it never changed', async () => {
+    const versions = await Promise.all(
+      ['a@example.com', 'b@example.com', 'c@example.com'].map(async (email) => {
+        const res = await signUp(new Client(env), email);
+        return (await res.json<AccountResponse>()).version;
+      }),
+    );
+    expect(new Set(versions).size).toBe(versions.length);
+    expect(versions).not.toContain(1);
   });
 
   it('stores only a hash of the session token', async () => {
@@ -142,8 +154,10 @@ describe('POST /api/auth/prelogin', () => {
 });
 
 describe('POST /api/auth/login', () => {
+  let version: number;
+
   beforeEach(async () => {
-    await signUp(new Client(env));
+    version = (await (await signUp(new Client(env))).json<AccountResponse>()).version;
   });
 
   const login = (loginKey: Uint8Array, email = EMAIL) =>
@@ -158,7 +172,7 @@ describe('POST /api/auth/login', () => {
       smartFeatures: null,
       emailVerified: false,
       mustVerifyEmail: false,
-      version: 1,
+      version,
       keyring,
     });
     expect(client.cookie).toMatch(/^__Host-arcafold_session=/);
@@ -218,6 +232,36 @@ describe('POST /api/auth/login', () => {
       expect((await from(address, newLoginKey())).status).toBe(401);
     }
     expect((await from('198.51.100.7', keys[0])).status).toBe(429);
+  });
+
+  it('doesn’t let one address use up the ceiling and lock everyone out', async () => {
+    const from = (address: string, loginKey: Uint8Array) =>
+      new Client(env).send(
+        'POST',
+        '/auth/login',
+        JSON.stringify({ email: EMAIL, loginKey: toBase64Url(loginKey) }),
+        { 'content-type': 'application/json', 'cf-connecting-ip': address },
+      );
+    for (let i = 0; i < MAX_EMAIL_FAILURES + 5; i++) await from('203.0.113.9', newLoginKey());
+    expect((await from('203.0.113.9', keys[0])).status).toBe(429);
+    expect((await from('198.51.100.7', keys[0])).status).toBe(200);
+  });
+
+  it('counts IPv6 addresses by their first 64 bits', async () => {
+    const from = (address: string, loginKey: Uint8Array) =>
+      new Client(env).send(
+        'POST',
+        '/auth/login',
+        JSON.stringify({ email: EMAIL, loginKey: toBase64Url(loginKey) }),
+        { 'content-type': 'application/json', 'cf-connecting-ip': address },
+      );
+    for (let i = 0; i < MAX_FAILURES; i++) {
+      // A new address each time, all in one /64, as anyone given a /64 could send.
+      const address = `2001:db8:1:2:${(i + 1).toString(16)}::1`;
+      expect((await from(address, newLoginKey())).status).toBe(401);
+    }
+    expect((await from('2001:db8:1:2:ffff::9', keys[0])).status).toBe(429);
+    expect((await from('2001:db8:1:3::1', keys[0])).status).toBe(200);
   });
 
   it('keeps no address in readable form, and forgets finished windows', async () => {

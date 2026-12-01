@@ -11,24 +11,36 @@ import {
 } from '@arcafold/types';
 import type { AlbumList, PhotoPage, ProfilePhotoResponse, StoredPhoto } from '@arcafold/types';
 
+import { app } from './app';
 import type { Env } from './env';
-import { PAGE_SIZE, PENDING_TTL_MS } from './routes/space';
+import { MAX_ALBUMS, PAGE_SIZE, PENDING_TTL_MS } from './routes/space';
 import { STALE_PENDING_SQL } from './space-db';
+import { createTestCounters } from './test/counters';
+import type { TestCounters } from './test/counters';
 import { createTestDb } from './test/d1';
-import type { RoundTrips } from './test/d1';
+import type { Pace, RoundTrips } from './test/d1';
 import { Client, makeKeyring, newLoginKey } from './test/fixtures';
 import { createTestR2 } from './test/r2';
 import type { TestR2 } from './test/r2';
 
 let env: Env;
+let counters: TestCounters;
 let sqlite: DatabaseSync;
 let r2: TestR2;
 let client: Client;
 let token: string;
 let trips: RoundTrips;
+let pace: Pace;
 
 const newId = () => toBase64Url(randomBytes(16));
 const newMeta = () => toBase64Url(randomBytes(300));
+
+const samId = () =>
+  (
+    sqlite.prepare("SELECT id FROM accounts WHERE email = 'sam@example.com'").get() as {
+      id: string;
+    }
+  ).id;
 
 function useSpace(c: Client, spaceToken: string): void {
   c.headers = { [SPACE_HEADER]: spaceToken };
@@ -39,8 +51,10 @@ beforeEach(async () => {
   const blobs = createTestR2();
   sqlite = db.sqlite;
   trips = db.trips;
+  pace = db.pace;
   r2 = blobs.r2;
-  env = { DB: db.db, BLOBS: blobs.bucket };
+  counters = createTestCounters();
+  env = { DB: db.db, BLOBS: blobs.bucket, COUNTERS: counters.namespace };
   client = new Client(env);
   const keyring = await makeKeyring([newLoginKey(), newLoginKey(), newLoginKey()]);
   await client.request('POST', '/auth/signup', { email: 'sam@example.com', name: 'Sam', keyring });
@@ -73,6 +87,14 @@ async function listPhotos(c = client, after?: string): Promise<PhotoPage> {
   const res = await c.request('GET', `/space/photos${after ? `?after=${after}` : ''}`);
   expect(res.status).toBe(200);
   return res.json<PhotoPage>();
+}
+
+/** The R2 key of one of a photo's files: named by its row's random `blob`, not its id. */
+function fileKey(photoId: string, part: 'thumb' | 'full'): string {
+  const row = sqlite.prepare('SELECT blob FROM photos WHERE id = ?').get(photoId) as
+    { blob: string } | undefined;
+  if (!row) throw new Error('No such photo');
+  return `photos/${row.blob}/${part}`;
 }
 
 describe('access', () => {
@@ -131,12 +153,23 @@ describe('what the database keeps', () => {
     expect(JSON.stringify(sqlite.prepare('SELECT * FROM photos').all())).not.toContain(token);
   });
 
-  it('names R2 objects by the random photo id only', async () => {
+  it('names R2 objects by a random name of their own, not the photo’s id or its space', async () => {
     const { photo } = await upload();
-    expect([...r2.objects.keys()].sort()).toEqual([
-      `photos/${photo.id}/full`,
-      `photos/${photo.id}/thumb`,
-    ]);
+    const second = await upload();
+    const keys = [...r2.objects.keys()];
+    expect(keys.sort()).toEqual(
+      [
+        fileKey(photo.id, 'full'),
+        fileKey(photo.id, 'thumb'),
+        fileKey(second.photo.id, 'full'),
+        fileKey(second.photo.id, 'thumb'),
+      ].sort(),
+    );
+    const tag = toBase64Url(await sha256(fromBase64Url(token) ?? new Uint8Array()));
+    for (const key of keys) {
+      expect(key).toMatch(/^photos\/[A-Za-z0-9_-]{22}\/(thumb|full)$/);
+      for (const named of [photo.id, second.photo.id, token, tag]) expect(key).not.toContain(named);
+    }
   });
 });
 
@@ -198,6 +231,20 @@ describe('uploading', () => {
     expect((await putFile(client, photo.id, 'thumb', randomBytes(100))).status).toBe(404);
   });
 
+  it('keeps the file an earlier try stored, for a retry whose answer was lost', async () => {
+    const full = randomBytes(20);
+    const photo = { id: newId(), meta: newMeta(), thumbSize: 10, fullSize: full.length };
+    await client.request('POST', '/space/photos', photo);
+    const first = await putFile(client, photo.id, 'full', full);
+    expect(await first.json()).toEqual({ committed: false });
+    const again = await putFile(client, photo.id, 'full', randomBytes(20));
+    expect(await again.json()).toEqual({ committed: false });
+    const thumb = await putFile(client, photo.id, 'thumb', randomBytes(10));
+    expect(await thumb.json()).toEqual({ committed: true });
+    const res = await client.request('GET', `/space/photos/${photo.id}/full`);
+    expect(new Uint8Array(await res.arrayBuffer())).toEqual(full);
+  });
+
   it('refuses a taken id, bad parts and oversized or malformed requests', async () => {
     const { photo } = await upload();
     expect((await client.request('POST', '/space/photos', photo)).status).toBe(409);
@@ -227,12 +274,14 @@ describe('uploading', () => {
     const stale = { id: newId(), meta: newMeta(), thumbSize: 10, fullSize: 20 };
     await client.request('POST', '/space/photos', stale);
     await putFile(client, stale.id, 'thumb', randomBytes(10));
+    const staleFile = fileKey(stale.id, 'thumb');
+    expect(r2.objects.has(staleFile)).toBe(true);
     sqlite
       .prepare('UPDATE photos SET pending_since = ? WHERE id = ?')
       .run(Date.now() - PENDING_TTL_MS - 1, stale.id);
     await upload();
     expect(sqlite.prepare('SELECT id FROM photos WHERE id = ?').get(stale.id)).toBeUndefined();
-    expect(r2.objects.has(`photos/${stale.id}/thumb`)).toBe(false);
+    expect(r2.objects.has(staleFile)).toBe(false);
   });
 
   it('finds abandoned uploads without reading the space’s other photos', () => {
@@ -251,6 +300,96 @@ async function getThumbs(ids: string[], c = client) {
   if (res.status !== 200) return res.status;
   return readThumbBatch(new Uint8Array(await res.arrayBuffer()), ids.length);
 }
+
+describe('a file still on its way', () => {
+  /** Starts uploading one file whose body the test hands over bit by bit, like a slow line. */
+  function slowPut(id: string, part: 'thumb' | 'full', size: number) {
+    let feed: ReadableStreamDefaultController<Uint8Array> | undefined;
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        feed = controller;
+      },
+    });
+    const headers: Record<string, string> = {
+      ...client.headers,
+      cookie: client.cookie ?? '',
+      'content-type': 'application/octet-stream',
+      'content-length': String(size),
+    };
+    const init = { method: 'PUT', headers, body, duplex: 'half' } as RequestInit;
+    const response = app.request(`https://arcafold.test/api/space/photos/${id}/${part}`, init, env);
+    if (!feed) throw new Error('The stream didn’t start');
+    return { feed, response };
+  }
+  const tick = () => new Promise((resolve) => setTimeout(resolve, 5));
+  const stored = () => counters.stored(samId());
+
+  it('is taken back out if its photo is deleted meanwhile, so nothing is kept uncharged', async () => {
+    const photo = { id: newId(), meta: newMeta(), thumbSize: 10, fullSize: 60_000 };
+    expect((await client.request('POST', '/space/photos', photo)).status).toBe(201);
+    const late = slowPut(photo.id, 'full', photo.fullSize);
+    late.feed.enqueue(randomBytes(30_000));
+    await tick();
+    expect((await client.request('DELETE', `/space/photos/${photo.id}`, {})).status).toBe(204);
+    expect(stored()).toBe(0);
+    late.feed.enqueue(randomBytes(30_000));
+    late.feed.close();
+    expect((await late.response).status).toBe(404);
+    expect(r2.objects.size).toBe(0);
+  });
+
+  it('is taken back out if its photo is deleted and started again under the same id', async () => {
+    const photo = { id: newId(), meta: newMeta(), thumbSize: 10, fullSize: 60_000 };
+    expect((await client.request('POST', '/space/photos', photo)).status).toBe(201);
+    const late = slowPut(photo.id, 'full', photo.fullSize);
+    late.feed.enqueue(randomBytes(30_000));
+    await tick();
+    expect((await client.request('DELETE', `/space/photos/${photo.id}`, {})).status).toBe(204);
+    // Started again, the same id names new files, so the late one belongs to nothing.
+    expect((await client.request('POST', '/space/photos', photo)).status).toBe(201);
+    late.feed.enqueue(randomBytes(30_000));
+    late.feed.close();
+    expect((await late.response).status).toBe(404);
+    expect(r2.objects.size).toBe(0);
+    expect(stored()).toBe(photo.thumbSize + photo.fullSize);
+  });
+
+  it('never replaces a file its photo was committed with', async () => {
+    const thumb = randomBytes(10);
+    const original = randomBytes(5_000);
+    const photo = {
+      id: newId(),
+      meta: newMeta(),
+      thumbSize: thumb.length,
+      fullSize: original.length,
+    };
+    await client.request('POST', '/space/photos', photo);
+    const late = slowPut(photo.id, 'full', original.length);
+    late.feed.enqueue(randomBytes(100));
+    await tick();
+    expect((await putFile(client, photo.id, 'thumb', thumb)).status).toBe(200);
+    const full = await putFile(client, photo.id, 'full', original);
+    expect(await full.json()).toEqual({ committed: true });
+    late.feed.enqueue(randomBytes(original.length - 100));
+    late.feed.close();
+    expect(await (await late.response).json()).toEqual({ committed: false });
+    const res = await client.request('GET', `/space/photos/${photo.id}/full`);
+    expect(new Uint8Array(await res.arrayBuffer())).toEqual(original);
+  });
+
+  it('sees a deleted photo as gone: its row goes before its files', async () => {
+    const { photo } = await upload();
+    const rowsAtFileDelete: unknown[] = [];
+    const remove = r2.delete.bind(r2);
+    r2.delete = (keys) => {
+      rowsAtFileDelete.push(sqlite.prepare('SELECT id FROM photos WHERE id = ?').get(photo.id));
+      return remove(keys);
+    };
+    expect((await client.request('DELETE', `/space/photos/${photo.id}`, {})).status).toBe(204);
+    expect(rowsAtFileDelete).toEqual([undefined]);
+    expect(r2.objects.size).toBe(0);
+  });
+});
 
 describe('thumbnail batches', () => {
   it('returns many thumbnails in the order asked', async () => {
@@ -315,24 +454,27 @@ describe('database round trips', () => {
     expect(await tripsFor(() => client.request('GET', '/space/photos'))).toBe(2);
   });
 
-  it('uploads a photo in ten round trips across its three requests', async () => {
+  it('uploads a photo in thirteen round trips across its three requests', async () => {
     // Two of them (the abandoned-upload check and the quota reservation) run side by side.
-    // The second file's upload commits the photo, so there is no fourth request, and gives
-    // the space a new stamp, once the photo can be seen.
+    // Creating the photo also counts its record against the account's daily database
+    // limit. Each file's upload looks for its photo again once the file is stored, beside
+    // its look for the other file, so that adds no wait. The second file's upload commits
+    // the photo, so there is no fourth request, and gives the space a new stamp, once it
+    // can be seen.
     const before = trips.count;
     await upload();
-    expect(trips.count - before).toBe(10);
+    expect(trips.count - before).toBe(13);
   });
 });
 
 describe('listing', () => {
   it('pages through photos in id order', async () => {
     const insert = sqlite.prepare(
-      'INSERT INTO photos (id, space, meta, thumb_size, full_size) VALUES (?, ?, ?, 1, 1)',
+      'INSERT INTO photos (id, space, meta, thumb_size, full_size, blob) VALUES (?, ?, ?, 1, 1, ?)',
     );
     const tag = toBase64Url(await sha256(fromBase64Url(token) ?? new Uint8Array()));
     const ids = Array.from({ length: PAGE_SIZE + 3 }, newId);
-    for (const id of ids) insert.run(id, tag, newMeta());
+    for (const id of ids) insert.run(id, tag, newMeta(), newId());
     const first = await listPhotos();
     expect(first.photos).toHaveLength(PAGE_SIZE);
     expect(first.next).not.toBeNull();
@@ -358,10 +500,11 @@ describe('changing and deleting', () => {
   it('deletes a photo and its files', async () => {
     const { photo } = await upload();
     const kept = await upload();
+    const deletedFiles = [fileKey(photo.id, 'thumb'), fileKey(photo.id, 'full')];
     expect((await client.request('DELETE', `/space/photos/${photo.id}`, {})).status).toBe(204);
     expect((await listPhotos()).photos).toEqual([kept.photo]);
-    expect(r2.objects.has(`photos/${photo.id}/full`)).toBe(false);
-    expect(r2.objects.has(`photos/${kept.photo.id}/full`)).toBe(true);
+    for (const file of deletedFiles) expect(r2.objects.has(file)).toBe(false);
+    expect(r2.objects.has(fileKey(kept.photo.id, 'full'))).toBe(true);
   });
 
   it('wipes a whole space and nothing else', async () => {
@@ -370,12 +513,13 @@ describe('changing and deleting', () => {
     const otherToken = toBase64Url(randomBytes(16));
     useSpace(client, otherToken);
     const other = await upload();
+    const otherFiles = [fileKey(other.photo.id, 'full'), fileKey(other.photo.id, 'thumb')];
     useSpace(client, token);
     expect((await client.request('DELETE', '/space', {})).status).toBe(204);
     expect((await listPhotos()).photos).toEqual([]);
     const albums = await client.request('GET', '/space/albums');
     expect((await albums.json<AlbumList>()).albums).toEqual([]);
-    expect([...r2.objects.keys()].every((key) => key.includes(other.photo.id))).toBe(true);
+    expect([...r2.objects.keys()].sort()).toEqual(otherFiles.sort());
     useSpace(client, otherToken);
     expect((await listPhotos()).photos).toEqual([other.photo]);
   });
@@ -429,15 +573,33 @@ describe('albums', () => {
     const res = await client.request('GET', '/space/albums');
     expect(await res.json<AlbumList>()).toEqual({ albums: [album] });
   });
+
+  it('limits how many a space has, and can’t be raced past the limit', async () => {
+    const add = () => client.request('POST', '/space/albums', { id: newId(), meta: newMeta() });
+    expect((await add()).status).toBe(201);
+    // Fill the space to two short of the limit directly; adding them one by one is slow.
+    const { space } = sqlite.prepare('SELECT space FROM albums').get() as { space: string };
+    const fill = sqlite.prepare('INSERT INTO albums (id, space, meta) VALUES (?, ?, ?)');
+    for (let i = 3; i < MAX_ALBUMS; i++) fill.run(newId(), space, newMeta());
+    pace.slow = true;
+    const results = await Promise.all(Array.from({ length: 10 }, add));
+    expect(results.filter((res) => res.status === 201)).toHaveLength(2);
+    expect(results.filter((res) => res.status === 409)).toHaveLength(8);
+    expect(sqlite.prepare('SELECT * FROM albums').all()).toHaveLength(MAX_ALBUMS);
+    const more = await add();
+    expect(more.status).toBe(409);
+    expect((await more.json<{ error: string }>()).error).toMatch(/most albums/);
+    // The limit is per space.
+    useSpace(client, toBase64Url(randomBytes(16)));
+    expect((await add()).status).toBe(201);
+  });
 });
 
 describe('storage quota', () => {
   const QUOTA = STORAGE_SIZES.accountQuota;
-  const stored = () =>
-    (sqlite.prepare('SELECT stored_bytes FROM accounts').get() as { stored_bytes: number })
-      .stored_bytes;
+  const stored = () => counters.stored(samId());
   const setStored = (bytes: number) => {
-    sqlite.prepare('UPDATE accounts SET stored_bytes = ?').run(bytes);
+    counters.setStored(samId(), bytes);
   };
   const start = (size = 1000) =>
     client.request('POST', '/space/photos', {
@@ -591,9 +753,7 @@ describe('storage quota', () => {
 
 describe('profile photo', () => {
   const path = '/space/profile-photo';
-  const stored = () =>
-    (sqlite.prepare('SELECT stored_bytes FROM accounts').get() as { stored_bytes: number })
-      .stored_bytes;
+  const stored = () => counters.stored(samId());
   const newPhoto = (size = 2000) => ({
     id: newId(),
     meta: newMeta(),
@@ -630,7 +790,7 @@ describe('profile photo', () => {
   });
 
   it('is refused when storage is full', async () => {
-    sqlite.prepare('UPDATE accounts SET stored_bytes = ?').run(STORAGE_SIZES.accountQuota - 10);
+    counters.setStored(samId(), STORAGE_SIZES.accountQuota - 10);
     const res = await client.request('PUT', path, newPhoto(100));
     expect(res.status).toBe(413);
     expect(await get()).toBeNull();

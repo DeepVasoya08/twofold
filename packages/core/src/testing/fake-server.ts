@@ -58,6 +58,8 @@ export class FakeServer {
   uploadKeys = new Map<string, string>();
   /** By upload-only token: the space it adds photos to, and the token's id. */
   uploadTokens = new Map<string, { space: string; id: string }>();
+  /** The token of each call taking back storage, in order (this keeps no storage itself). */
+  refundClaims: string[] = [];
 
   /** Everything about one space that its people can see, as one string: a stand-in stamp. */
   private snapshot(space: string): string {
@@ -352,6 +354,11 @@ export class FakeServer {
         writable();
         await Promise.resolve();
         if (this.albums.get(id)?.token === space) this.removed.delete(`${id}/${photoId}`);
+      },
+      claimRefunds: async () => {
+        await Promise.resolve();
+        this.refundClaims.push(token);
+        return { next: null };
       },
       wipe: async () => {
         ownerOnly();

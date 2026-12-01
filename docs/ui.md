@@ -28,6 +28,11 @@ exists but is low-key (Settings → Sharing).
 - The main library never reveals whether a private space exists: Settings always offers
   "Set up", and the move dialog gives the same answer for a wrong password and for no
   private space.
+- The private password's own boxes (setting it up, changing it, the move dialog) ask
+  1Password, LastPass, Bitwarden and Dashlane to leave them alone (`neverSave` on
+  `PasswordField`), and the setup box says never to let a browser or password manager save
+  it. A browser's own manager takes no such request, so the single unlock box can still be
+  offered for saving (see the trade-offs in [security.md](security.md)).
 - Inside the private space the app turns to "night", deep navy and lavender whatever the
   light or dark setting (`data-space="private"` on `<html>`, tokens in `styles/base.css`),
   and shows a small "Private" label, so you know where you are.
@@ -86,7 +91,7 @@ exists but is low-key (Settings → Sharing).
 ## Folders in Files
 
 - Files has folders you make and name yourself, any number deep (`screens/Files.tsx`,
-  `/files/folder/:id`, shared logic in `packages/core/src/library/folders.ts`). The top of
+  `/files/folder/:name`, shared logic in `packages/core/src/library/folders.ts`). The top of
   Files shows its folders, then the files in no folder; a folder shows its path back up,
   its folders, any photos uploaded into it (they're in Photos too) and its files.
 - **New folder** makes one where you are. **Upload here** (Add files inside a folder)
@@ -332,7 +337,7 @@ words, each with Forget. Looking alike is compared with its own tuning (`LOOKS_T
 If the photos haven't been looked at yet, the search says so instead of showing nothing.
 
 **Save as album** (under a search's chips, while Smart search is on) saves the search as a
-smart album (`screens/SmartAlbum.tsx`, `/albums/smart/:id`). It keeps what was typed, the
+smart album (`screens/SmartAlbum.tsx`, `/albums/smart/:name`). It keeps what was typed, the
 chips tapped off, the "More like this" photo, the words' search vector and when it was
 saved, so dates like "last year" keep meaning the year they meant then and opening it never
 needs the text half. Each time it's shown, the search runs again over the photos looked at
@@ -353,8 +358,14 @@ to save the search again.
   creates the account. Ticking "I've saved my recovery key" also downloads the words once
   as `arcafold-recovery-key.txt` (made on the device, `lib/recovery-file.ts`), and a
   Download button next to Copy words saves another copy.
-- `/signup/recovery-key` doubles as "New key" from Settings in the main library. The private
-  space can't make a recovery key; its Settings say the private password can't be recovered.
+- `/signup/recovery-key` also shows the new words for a new main password or a new recovery
+  key from Settings. Settings asks for the main password first (and the new one, for a
+  password change); the words screen shows the new words, and Continue makes the change,
+  which moves the main library to a new id (docs/security.md). Uploads, imports and
+  downloads have to finish first. The private space can change the main password the same
+  way and stays open, but can't make a recovery key on its own; its Settings say the private
+  password can't be recovered. Another tab still open with the old keys locks on its next
+  library request, with a note to unlock again.
 - Password hashing runs in a Web Worker, so spinners keep moving and the page stays usable
   while a login or unlock works. Signing out in the meantime ("Use another account")
   cancels it: the library doesn't open afterwards.
@@ -388,26 +399,32 @@ Routes are the same in both spaces; the content depends on which space is open.
 | `/privacy`             | Privacy Policy (prerendered)                                       |
 | `/terms`               | Terms of Use (prerendered)                                         |
 | `/signup`              | Create your account (step 1 of 2)                                  |
-| `/signup/recovery-key` | Save your 12-word recovery key (step 2)                            |
+| `/signup/recovery-key` | Save your 12-word recovery key (sign-up step 2, or new words)      |
 | `/login`               | Log in                                                             |
 | `/unlock`              | Unlock (returning user, key not in memory)                         |
 | `/recover`             | Reset the password with the recovery key                           |
 | `/photos`              | Library or private space: timeline grouped by month                |
-| `/photos/:id`          | Photo viewer; `?from=favorites`, `album:<id>` or `person:<id>`     |
+| `/photos/:name`        | Photo viewer; `?from=favorites`, `album:<name>` or `person:<name>` |
 | `/albums`              | Albums, with tabs and "New album"                                  |
-| `/albums/:id`          | One album, with Download and its menu                              |
+| `/albums/:name`        | One album, with Download and its menu                              |
 | `/favorites`           | Favorites                                                          |
 | `/files`               | Files that aren't photos: download, move, delete                   |
-| `/files/:id`           | One file: PDF, text or Word shown in the app, and Download         |
+| `/files/:name`         | One file: PDF, text or Word shown in the app, and Download         |
 | `/recently-deleted`    | Recently deleted: restore, delete now, or empty                    |
 | `/people`              | People found in photos (or turning face grouping on)               |
-| `/people/:id`          | One person's photos: name, merge, hide, "Not this person"          |
+| `/people/:name`        | One person's photos: name, merge, hide, "Not this person"          |
 | `/settings`            | Profile, passwords, sharing, security, devices, appearance         |
 | `/settings/import`     | Import from Google Photos or Apple Photos (`?from=apple`)          |
-| `/settings/share`      | Invite someone to the open space (or `?album=` one album), or join |
+| `/settings/share`      | Invite someone to the open space (`/:name` for one album), or join |
 | `/join/:token`         | Someone's invite link: accept it                                   |
 | `/join`                | Enter an invite code                                               |
 | anything else          | Not found                                                          |
+
+`:name` is never an id: each photo, album, file, folder and person gets a random name the
+first time an address points at it, kept in memory until Arcafold locks (`app/addresses.ts`).
+After a lock an old address leads to its list (Photos, Albums, Files or People), so Back and
+the browser's history show nothing of what was open (see
+[security.md](security.md#addresses-hold-no-ids)).
 
 Upload is a dialog opened from the sidebar (desktop) or the top bar (phones); inside an
 album it also adds the photos to that album. Each photo is read on the device, given a

@@ -11,6 +11,13 @@ What protects Arcafold's data, how to set it up, and how to bring things back.
 D1 matters most. It holds every account's key slots, so without it the photos in R2 can't
 be decrypted by anyone, recovery key or not.
 
+Each account's storage total and counts (what it added to the database today, its wrong
+invite codes) aren't in D1 or its backups: they live in a Durable Object per account
+(`AccountCounters`), so that the database's history can't line accounts up with their spaces
+([security.md](security.md#account-totals-live-outside-the-database)). Nothing backs them up
+on purpose. Cloudflare keeps 30 days of point-in-time history for them, which only Worker
+code can use.
+
 ## How the photo backup works
 
 A separate Worker, `arcafold-backup` (`apps/api/src/backup`, `wrangler.backup.jsonc`), runs
@@ -18,8 +25,11 @@ every hour at minute 17. It holds the photo bucket and the backup bucket; the ap
 never holds the backup bucket. Each run lists both buckets and then:
 
 1. Copies every file that isn't backed up yet to `arcafold-backups/r2/<same name>`, once
-   the file is an hour old (a pending upload may still be retried). A first backup of many
-   files spreads over several runs, at most 500 files per run.
+   the file is an hour old (a pending upload may still be retried). The oldest files go
+   first, not the first by name: names are photo ids, which uploads choose. A run copies at
+   most 3,000 files (two R2 calls each, within a run's 10,000) and starts no copy after 10
+   minutes (a scheduled run may take 15), so a first backup of many files spreads over
+   several runs.
 2. Marks copies whose file has disappeared, with an empty `gone/<name>`. Its upload time
    is when the file was first missed.
 3. Removes a copy and its mark 30 days after the mark. A photo deleted by mistake, or by
@@ -33,7 +43,9 @@ The files are already encrypted on the device, so the copies are ciphertext; thi
 deleted photos' ciphertext for 30 days more. If the photo bucket ever lists empty while
 copies exist, nothing is marked: that's far more likely a broken binding than every photo
 deleted at once. Failed copies are retried the next hour, and a run with failures shows as
-an error in the Worker's logs and metrics. It logs only counts, never file names.
+an error in the Worker's logs and metrics. So does a run that has fallen behind: one whose
+oldest file still to copy settled more than 6 hours ago, because more files are arriving
+than runs can copy. It logs only counts, never file names.
 
 ## How the nightly export works
 
@@ -127,6 +139,10 @@ rewinds the live database for everyone: anything written after that point (accou
 uploads, shares, deletes) is gone, and photos uploaded since then lose their records.
 Check the point with `info` first.
 
+Account storage totals don't rewind with it, and can't be rebuilt from the database by
+design, so an account's total still counts the photos uploaded after the restore point.
+The same goes for a restore from an export, below.
+
 `apps/api/wrangler.jsonc` holds a placeholder database ID that only the deploy workflow
 fills in. Before these commands, set `database_id` there to your real ID (the
 `D1_DATABASE_ID` variable) and don't commit it. Timestamps need the full form with seconds
@@ -162,9 +178,9 @@ Copies keep the photo bucket's names, so a restore copies `r2/<name>` back to `<
 The photo's database record must exist too: if it was deleted, rewind the database first
 (Time Travel, above).
 
-- **One photo:** with its ID (from the database row),
-  `pnpm exec wrangler r2 object get arcafold-backups/r2/photos/<id>/full --file full --remote`
-  then `pnpm exec wrangler r2 object put arcafold-blobs/photos/<id>/full --file full --remote`,
+- **One photo:** with the name of its files (the `blob` column of its database row),
+  `pnpm exec wrangler r2 object get arcafold-backups/r2/photos/<blob>/full --file full --remote`
+  then `pnpm exec wrangler r2 object put arcafold-blobs/photos/<blob>/full --file full --remote`,
   and the same for `thumb`. Delete the local files afterwards.
 - **Everything:** wrangler can't list a bucket, so use rclone with an R2 API token
   (**R2 → Manage API tokens**, Object Read & Write on both buckets):

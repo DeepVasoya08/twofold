@@ -3,6 +3,10 @@
   "name": "arcafold",
   "main": "src/index.ts",
   "compatibility_date": "2026-10-01",
+  // Production is served only at its custom domain (added in the dashboard, docs/deployment.md),
+  // never at a workers.dev address, which would be a second origin outside the zone's HTTPS
+  // and security settings. Staging turns it back on below.
+  "workers_dev": false,
   // Keep the Worker's own console logs (which never include keys, tokens or ids), but no
   // per-request logs or traces: those would store every request's path, headers and client
   // details at Cloudflare, which could link a private space's requests to the main
@@ -42,12 +46,20 @@
       "migrations_dir": "migrations",
     },
   ],
+  // Each account's storage total and counts, kept outside the database so that its backups
+  // and history can't line accounts up with spaces (src/counters.ts, docs/security.md).
+  "durable_objects": {
+    "bindings": [{ "name": "COUNTERS", "class_name": "AccountCounters" }],
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["AccountCounters"] }],
   "env": {
     // A separate copy for restore drills and trying changes before production
     // (docs/staging.md). It shares nothing with production: its own Worker, database and
     // bucket. Bindings aren't inherited, so both are listed again.
     "staging": {
       "name": "arcafold-staging",
+      // Staging has no custom domain: it's served at its workers.dev address (docs/staging.md).
+      "workers_dev": true,
       "r2_buckets": [{ "binding": "BLOBS", "bucket_name": "arcafold-staging-blobs" }],
       // Staging has no EMAIL_CODE_SECRET, so it never sends email or asks to confirm one.
       "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["no-reply@arcafold.com"] }],
@@ -60,6 +72,9 @@
           "migrations_dir": "migrations",
         },
       ],
+      "durable_objects": {
+        "bindings": [{ "name": "COUNTERS", "class_name": "AccountCounters" }],
+      },
     },
   },
 }

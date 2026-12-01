@@ -11,7 +11,7 @@ import type {
 
 import type { RazorpayPayment, RazorpaySubscription, SubscriptionStatus } from './razorpay';
 
-/** Billing's tables (migration 0025, docs/billing.md). All belong to the account. */
+/** Billing's tables (migration 0032, docs/billing.md). All belong to the account. */
 
 /** How long a plan keeps counting after a renewal fails, while Razorpay retries. */
 export const GRACE_MS = 7 * 24 * 60 * 60 * 1000;

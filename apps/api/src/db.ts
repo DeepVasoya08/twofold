@@ -2,7 +2,10 @@ import { STORAGE_SIZES } from '@arcafold/types';
 import type { Device, DeviceKind, Keyring, SmartFeaturesChoice } from '@arcafold/types';
 
 import type { DeviceLabel } from './device';
+import { newKeyringVersion } from './keyring-version';
 import { keyringSchema } from './schemas';
+import { moveStatements } from './space-move';
+import type { SpaceMove } from './space-move';
 
 /** An account row with its keyring parsed. */
 export interface AccountRecord {
@@ -14,6 +17,11 @@ export interface AccountRecord {
   smartFeatures: SmartFeaturesChoice | null;
   /** Whether the owner has proved they can read mail sent to `email`. */
   emailVerified: boolean;
+  /**
+   * Bytes of the account's storage total still in the database from before totals moved to
+   * its counters (src/counters.ts). Moved there the first time the total is used.
+   */
+  unmovedBytes: number;
 }
 
 interface AccountRow {
@@ -25,11 +33,13 @@ interface AccountRow {
   smart_choice: string | null;
   smart_version: number | null;
   email_verified: number;
+  stored_bytes: number;
 }
 
 /** The columns every account read selects, for a query that names accounts `a`. */
 const ACCOUNT_COLUMNS =
-  'a.id, a.email, a.name, a.keyring, a.version, a.smart_choice, a.smart_version, a.email_verified';
+  'a.id, a.email, a.name, a.keyring, a.version, a.smart_choice, a.smart_version, ' +
+  'a.email_verified, a.stored_bytes';
 
 function smartFeaturesOf(row: AccountRow): SmartFeaturesChoice | null {
   if ((row.smart_choice !== 'on' && row.smart_choice !== 'off') || row.smart_version === null) {
@@ -47,6 +57,7 @@ function toRecord(row: AccountRow): AccountRecord {
     version: row.version,
     smartFeatures: smartFeaturesOf(row),
     emailVerified: row.email_verified === 1,
+    unmovedBytes: row.stored_bytes,
   };
 }
 
@@ -61,21 +72,22 @@ export async function findAccountByEmail(
   return row ? toRecord(row) : null;
 }
 
-/** Inserts an account. Returns false if the email is taken. */
+/** Inserts an account, its keyring at a random version. Returns false if the email is taken. */
 export async function insertAccount(
   db: D1Database,
-  account: Omit<AccountRecord, 'version' | 'smartFeatures'>,
+  account: Omit<AccountRecord, 'smartFeatures' | 'unmovedBytes'>,
   now: number,
 ): Promise<boolean> {
   const result = await db
     .prepare(
-      'INSERT INTO accounts (id, email, name, keyring, version, created_at, email_verified) VALUES (?, ?, ?, ?, 1, ?, ?) ON CONFLICT (email) DO NOTHING',
+      'INSERT INTO accounts (id, email, name, keyring, version, created_at, email_verified) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (email) DO NOTHING',
     )
     .bind(
       account.id,
       account.email,
       account.name,
       JSON.stringify(account.keyring),
+      account.version,
       now,
       account.emailVerified ? 1 : 0,
     )
@@ -83,18 +95,34 @@ export async function insertAccount(
   return result.meta.changes === 1;
 }
 
-/** Replaces the keyring if the version still matches. Returns false on a conflicting update. */
+/**
+ * Replaces the keyring if the version still matches, giving it a new random version (see
+ * keyring-version.ts), and in the same batch signs out the account's other sessions and, if
+ * asked, moves a space to a new tag (space-move.ts). Either all of it happens or none of it
+ * does. Returns the new version, or null on a conflicting update.
+ */
 export async function updateKeyring(
   db: D1Database,
   accountId: string,
   expectedVersion: number,
   keyring: Keyring,
-): Promise<boolean> {
-  const result = await db
-    .prepare('UPDATE accounts SET keyring = ?, version = version + 1 WHERE id = ? AND version = ?')
-    .bind(JSON.stringify(keyring), accountId, expectedVersion)
-    .run();
-  return result.meta.changes === 1;
+  keepSession: string,
+  move: SpaceMove | null = null,
+): Promise<number | null> {
+  const version = newKeyringVersion();
+  // Everything after the first statement runs only if it replaced the keyring: no other
+  // change can have left the account at this new random version.
+  const replaced = 'EXISTS (SELECT 1 FROM accounts WHERE id = ? AND version = ?)';
+  const [result] = await db.batch([
+    db
+      .prepare('UPDATE accounts SET keyring = ?, version = ? WHERE id = ? AND version = ?')
+      .bind(JSON.stringify(keyring), version, accountId, expectedVersion),
+    db
+      .prepare(`DELETE FROM sessions WHERE account_id = ? AND token_hash != ? AND ${replaced}`)
+      .bind(accountId, keepSession, accountId, version),
+    ...(move ? moveStatements(db, move, replaced, [accountId, version]) : []),
+  ]);
+  return result?.meta.changes === 1 ? version : null;
 }
 
 /** Changes the account's name. */
@@ -126,31 +154,10 @@ export async function updateSmartFeatures(
  * that are still paid for or in grace, otherwise the Free plan's (?3). Never below Free.
  * Expects the account id in ?2 and `now` in ?4.
  */
-const LIMIT_SQL = `MAX(?3, COALESCE(
+export const LIMIT_SQL = `MAX(?3, COALESCE(
   (SELECT MAX(storage_bytes) FROM billing
     WHERE account_id = ?2 AND MAX(paid_until, COALESCE(grace_until, 0)) > ?4),
   0))`;
-
-/**
- * Adds an upload's bytes to the account's total, only if that stays within the account's
- * limit (its plan's). One statement, so parallel uploads can't together go over, and a plan
- * ending mid-upload can't be raced. Returns false if it would go over.
- */
-export async function reserveStorage(
-  db: D1Database,
-  accountId: string,
-  bytes: number,
-  now: number,
-): Promise<boolean> {
-  const result = await db
-    .prepare(
-      `UPDATE accounts SET stored_bytes = stored_bytes + ?1
-        WHERE id = ?2 AND stored_bytes + ?1 <= ${LIMIT_SQL}`,
-    )
-    .bind(bytes, accountId, STORAGE_SIZES.accountQuota, now)
-    .run();
-  return result.meta.changes === 1;
-}
 
 /** The account's storage limit at `now`, across every space. */
 export async function storageLimit(
@@ -165,26 +172,23 @@ export async function storageLimit(
   return row?.limit_bytes ?? STORAGE_SIZES.accountQuota;
 }
 
-/** How many bytes the account stores across all its spaces (uploads in progress included). */
-export async function storedBytes(db: D1Database, accountId: string): Promise<number> {
-  const row = await db
-    .prepare('SELECT stored_bytes FROM accounts WHERE id = ?')
-    .bind(accountId)
-    .first<{ stored_bytes: number }>();
-  return row?.stored_bytes ?? 0;
-}
-
-/** Gives bytes back to the account that deleted them (never below zero). */
-export async function releaseStorage(
+/**
+ * Takes `bytes` of the storage total the database still holds for the account from before
+ * totals moved to its counters (src/counters.ts), if it still holds that much. Returns
+ * whether it took them, so that only one of several requests moves them.
+ */
+export async function takeUnmovedBytes(
   db: D1Database,
   accountId: string,
   bytes: number,
-): Promise<void> {
-  if (bytes <= 0) return;
-  await db
-    .prepare('UPDATE accounts SET stored_bytes = MAX(stored_bytes - ?, 0) WHERE id = ?')
+): Promise<boolean> {
+  const result = await db
+    .prepare(
+      'UPDATE accounts SET stored_bytes = stored_bytes - ?1 WHERE id = ?2 AND stored_bytes >= ?1',
+    )
     .bind(bytes, accountId)
     .run();
+  return result.meta.changes === 1;
 }
 
 export async function deleteAccount(db: D1Database, accountId: string): Promise<void> {
@@ -224,18 +228,6 @@ export async function findSessionAccount(
 ): Promise<AccountRecord | null> {
   const { results } = await sessionAccountQuery(db, tokenHash, now).all();
   return sessionAccountFrom(results);
-}
-
-/** Signs out every other device: used after the keyring changes. */
-export async function deleteOtherSessions(
-  db: D1Database,
-  accountId: string,
-  keepTokenHash: string,
-): Promise<void> {
-  await db
-    .prepare('DELETE FROM sessions WHERE account_id = ? AND token_hash != ?')
-    .bind(accountId, keepTokenHash)
-    .run();
 }
 
 /** A session's last use is kept to the hour, so it can't be lined up with other records. */
@@ -400,30 +392,37 @@ export function attemptQuery(
     .bind(email, now, windowStart);
 }
 
+/**
+ * Like attemptQuery, but counts the attempt only while `gate` (counted earlier in the same
+ * batch) is still within `gateLimit`, and returns no row when it isn't. The per-email
+ * ceiling uses it, so attempts that one address's own limit has already refused don't use
+ * the ceiling up.
+ */
+export function attemptWithinQuery(
+  db: D1Database,
+  key: string,
+  gate: string,
+  gateLimit: number,
+  now: number,
+  windowStart: number,
+): D1PreparedStatement {
+  return db
+    .prepare(
+      `INSERT INTO login_failures (email, window_start, failures)
+       SELECT ?1, ?2, 1 WHERE (SELECT failures FROM login_failures WHERE email = ?4) <= ?5
+       ON CONFLICT (email) DO UPDATE SET
+         failures = CASE WHEN window_start > ?3 THEN failures + 1 ELSE 1 END,
+         window_start = CASE WHEN window_start > ?3 THEN window_start ELSE ?2 END
+       RETURNING failures`,
+    )
+    .bind(key, now, windowStart, gate, gateLimit);
+}
+
 /** The count an attemptQuery returned. */
 export function attemptCount(rows: readonly unknown[]): number {
   const row = rows[0] as { failures: number } | undefined;
   if (!row) throw new Error('The attempt was not counted');
   return row.failures;
-}
-
-/** Counts one attempt (see attemptQuery) and returns the count including it. */
-export async function takeAttempt(
-  db: D1Database,
-  email: string,
-  now: number,
-  windowStart: number,
-): Promise<number> {
-  const { results } = await attemptQuery(db, email, now, windowStart).all();
-  return attemptCount(results);
-}
-
-/** Gives back an attempt that turned out not to be a failure. */
-export async function returnAttempt(db: D1Database, email: string): Promise<void> {
-  await db
-    .prepare('UPDATE login_failures SET failures = failures - 1 WHERE email = ? AND failures > 0')
-    .bind(email)
-    .run();
 }
 
 /** Forgets failure counts whose window has passed, and the emails typed with them. */

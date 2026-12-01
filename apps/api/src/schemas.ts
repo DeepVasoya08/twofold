@@ -67,10 +67,13 @@ export const preLoginSchema = z.strictObject({ email });
 
 export const loginSchema = z.strictObject({ email, loginKey });
 
+const spaceToken = base64Url(STORAGE_SIZES.spaceToken);
+
 export const updateKeyringSchema = z.strictObject({
   loginKey,
-  version: z.number().int().min(1),
+  version: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
   keyring: keyringSchema,
+  move: z.strictObject({ from: spaceToken, to: spaceToken }).optional(),
 });
 
 export const deleteAccountSchema = z.strictObject({ loginKey });
@@ -110,7 +113,7 @@ const sealedRecord = z
   .max(base64UrlLength(STORAGE_SIZES.maxRecord))
   .regex(/^[A-Za-z0-9_-]+$/);
 
-export const spaceTokenSchema = base64Url(STORAGE_SIZES.spaceToken);
+export const spaceTokenSchema = spaceToken;
 
 export const recordIdSchema = recordId;
 
@@ -122,6 +125,8 @@ export const createPhotoSchema = z.strictObject({
   thumbSize: z.number().int().min(1).max(STORAGE_SIZES.maxThumb),
   fullSize: z.number().int().min(1).max(STORAGE_SIZES.maxFull),
 });
+
+export const claimRefundsSchema = z.strictObject({ after: recordId.optional() });
 
 export const createAlbumSchema = z.strictObject({ id: recordId, meta: sealedRecord });
 

@@ -2,18 +2,20 @@ import { Hono } from 'hono';
 import type { Context } from 'hono';
 import { createMiddleware } from 'hono/factory';
 
-import { fromBase64Url, sha256, toBase64Url } from '@arcafold/crypto/webcrypto';
+import { fromBase64Url, refundTagger, sha256, toBase64Url } from '@arcafold/crypto/webcrypto';
 import {
   MAX_ALBUM_MEMBERS,
   MAX_JOINED,
   MAX_MEMBERS,
   MAX_PENDING_INVITES,
   SPACE_HEADER,
+  SPACE_MOVED_ERROR,
   THUMB_BATCH_MAX,
 } from '@arcafold/types';
 import type {
   AlbumItemList,
   AlbumList,
+  ClaimRefundsResponse,
   JoinedList,
   MemberAccess,
   MemberList,
@@ -47,18 +49,14 @@ import {
   putAlbumItem,
   setAlbumShared,
   sharedAlbumList,
-  sharedAlbumPhotoIds,
+  sharedAlbumPhotoBlobs,
 } from '../album-share-db';
-import {
-  findSessionAccount,
-  releaseStorage,
-  reserveStorage,
-  sessionAccountFrom,
-  sessionAccountQuery,
-} from '../db';
+import { releaseStorage, reserveStorage } from '../account-counts';
+import { findSessionAccount, sessionAccountFrom, sessionAccountQuery } from '../db';
 import { deleteFaceData } from '../face-db';
 import { messages, mustVerifyEmail, readBody } from '../respond';
 import {
+  claimRefundsSchema,
   createAlbumSchema,
   createFolderEditSchema,
   createJoinedSchema,
@@ -78,6 +76,7 @@ import {
 } from '../schemas';
 import { requestSessionHash, sessionEnded, verifyEmailFirst } from '../session';
 import type { AppEnv } from '../session';
+import { limitWrites } from '../write-limit';
 import {
   countAlbumMembers,
   countJoined,
@@ -99,19 +98,21 @@ import {
 } from '../share-db';
 import {
   commitPhoto,
-  committedPhotoIds,
+  committedPhotoBlobs,
   countAlbums,
   countPhotos,
   deleteAlbum,
   deleteAlbums,
   deletePhotoRows,
   deleteProfilePhoto,
+  deleteRefunds,
   findPhoto,
   findProfilePhoto,
   insertAlbum,
   insertPendingPhoto,
   listAlbums,
   listPhotos,
+  listRefunds,
   listTrashedPhotos,
   objectKey,
   objectKeys,
@@ -119,10 +120,11 @@ import {
   setPhotosTrashed,
   somePhotos,
   stalePendingPhotos,
+  takeRefunds,
   updateAlbumMeta,
   updatePhotoMeta,
 } from '../space-db';
-import type { PhotoSize } from '../space-db';
+import type { GivenBack, PhotoToDelete } from '../space-db';
 import {
   deleteUploadKeys,
   deleteUploadToken,
@@ -132,6 +134,7 @@ import {
   listUploadTokens,
   uploadTokenQuery,
 } from '../upload-db';
+import { movedQuery, ownRefundKey, refundKeyQuery } from '../space-move';
 import { albumStamp, bumpStamp, deleteStamp, readStamp } from '../stamp-db';
 import { requireOwner } from './owner';
 import { people } from './people';
@@ -159,8 +162,9 @@ export const space = new Hono<AppEnv>();
 
 /**
  * Checks the session and resolves the space header in one database round trip: the session's
- * account, and whether the token is a member's share token. `space` is the tag rows are
- * stored under. Without a live session the answer is 401, as for every signed-in route.
+ * account, whether the token is a member's share token or a phone's upload token, and whether
+ * its space moved away (space-move.ts). `space` is the tag rows are stored under. Without a
+ * live session the answer is 401, as for every signed-in route.
  */
 const requireSpace = createMiddleware<AppEnv>(async (c, next) => {
   const sessionHash = await requestSessionHash(c);
@@ -173,18 +177,27 @@ const requireSpace = createMiddleware<AppEnv>(async (c, next) => {
     return account ? c.json({ error: messages.badRequest }, 400) : sessionEnded(c);
   }
   const hash = toBase64Url(await sha256(bytes));
-  const [session, members, uploaders] = await c.env.DB.batch([
+  const [session, members, uploaders, moved, refundKeys] = await c.env.DB.batch([
     sessionAccountQuery(c.env.DB, sessionHash, now),
     memberByTokenQuery(c.env.DB, hash),
     uploadTokenQuery(c.env.DB, hash),
+    movedQuery(c.env.DB, hash),
+    refundKeyQuery(c.env.DB, hash),
   ]);
   const account = sessionAccountFrom(session?.results ?? []);
   if (!account) return sessionEnded(c);
   const member = members?.results[0] as
     { id: string; space: string; album: string | null; access: MemberAccess } | undefined;
   const uploader = uploaders?.results[0] as { id: string; space: string } | undefined;
+  // A space's own token that it moved away from reaches nothing, not even an empty space: so
+  // a tab still holding the old keys can't add photos where nobody would find them again.
+  // Share and upload tokens are looked up by their own hash, so they never count as moved.
+  if (!member && !uploader && (moved?.results.length ?? 0) > 0) {
+    return c.json({ error: messages.spaceMoved, code: SPACE_MOVED_ERROR }, 410);
+  }
   c.set('account', account);
   c.set('session', sessionHash);
+  c.set('refundKey', bytes);
   c.set('album', member?.album ?? null);
   // A phone's background backup keeps working (it only adds photos); everything else waits
   // until the account has confirmed its email.
@@ -199,16 +212,25 @@ const requireSpace = createMiddleware<AppEnv>(async (c, next) => {
   c.set('space', member?.space ?? hash);
   c.set('member', member?.id ?? null);
   c.set('access', member ? member.access : 'edit');
+  if (!member) {
+    // The space's own token tags its uploads with the token the space was first used with.
+    const sealed = refundKeys?.results[0] as { sealed: string } | undefined;
+    c.set('refundKey', await ownRefundKey(bytes, sealed?.sealed ?? null));
+  }
   return next();
 });
 
-/** What a token given one album may do: list it, download its photos, and leave. */
+/**
+ * What a token given one album may do: list it, download its photos, take back the storage
+ * of photos it uploaded that were deleted since, and leave.
+ */
 const ALBUM_ROUTES: readonly { method: string; path: RegExp }[] = [
   { method: 'GET', path: /\/space\/(photos|albums|thumbs)$/ },
   { method: 'GET', path: /\/space\/photos\/[^/]+\/(thumb|full)$/ },
   { method: 'GET', path: /\/space\/membership$/ },
   { method: 'GET', path: /\/space\/stamp$/ },
   { method: 'DELETE', path: /\/space\/membership$/ },
+  { method: 'POST', path: /\/space\/refunds$/ },
 ];
 
 /**
@@ -237,8 +259,9 @@ const uploadOnly = 'This phone can only add photos here.';
 const viewOnly = 'You can view this library, but not change it.';
 
 /**
- * Keeps upload-only tokens to adding photos, album-scoped tokens to the few read-only routes
- * their album needs, and view-only members to reading (and leaving). Owner-only reads are refused later, by requireOwner.
+ * Keeps upload-only tokens to adding photos, album-scoped tokens to the few routes their
+ * album needs, and view-only members to reading (and leaving, and taking back storage).
+ * Owner-only reads are refused later, by requireOwner.
  */
 const limitMemberTokens = createMiddleware<AppEnv>(async (c, next) => {
   if (c.get('access') === 'upload') {
@@ -256,9 +279,11 @@ const limitMemberTokens = createMiddleware<AppEnv>(async (c, next) => {
     return allowed ? next() : c.json({ error: albumOnly }, 403);
   }
   if (c.get('access') === 'view') {
+    // Someone who may only view now may still have uploaded before.
     const allowed =
       c.req.method === 'GET' ||
-      (c.req.method === 'DELETE' && c.req.path.endsWith('/space/membership'));
+      (c.req.method === 'DELETE' && c.req.path.endsWith('/space/membership')) ||
+      (c.req.method === 'POST' && c.req.path.endsWith('/space/refunds'));
     return allowed ? next() : c.json({ error: viewOnly }, 403);
   }
   return next();
@@ -277,24 +302,89 @@ const stampChanges = createMiddleware<AppEnv>(async (c, next) => {
   }
 });
 
-space.use(requireSpace, limitMemberTokens, stampChanges);
+space.use(requireSpace, limitMemberTokens, limitWrites, stampChanges);
 
 // People are kept per space like everything else, and only for its owner.
 space.route('/', people);
 space.route('/', search);
 
 /**
- * Deletes photos and their files, and gives their bytes back to the account deleting them.
- * Storage isn't linked to accounts, so that's the only account it can go to: usually the
- * one that uploaded them. Only rows this call actually deleted count, so a photo deleted
- * twice at once is given back once.
+ * Which of `photos` this request's token uploaded: those whose refund tag it makes again,
+ * and, for the space's own token (or the owner's phone), those without one.
  */
-async function deletePhotos(c: Context<AppEnv>, tag: string, photos: PhotoSize[]) {
+async function uploadedHere(
+  c: Context<AppEnv>,
+  photos: readonly { id: string; tag: string | null }[],
+): Promise<Set<string>> {
+  const owner = c.get('member') === null;
+  const tagFor = await refundTagger(c.get('refundKey'));
+  const mine = await Promise.all(
+    photos.map(async (photo) =>
+      photo.tag === null ? owner : photo.tag === (await tagFor(photo.id)),
+    ),
+  );
+  return new Set(photos.filter((_, index) => mine[index]).map((photo) => photo.id));
+}
+
+/**
+ * Deletes photos and their files. Each one's storage goes back to whoever uploaded it
+ * (docs/security.md#who-gets-storage-back): at once if that's who is deleting it, or else
+ * into a refund that a request with the uploader's token takes later (POST /refunds). A
+ * space being wiped makes no refunds, since nobody can reach it again. Only rows this call
+ * actually deleted count, so a photo deleted twice at once is given back once. The rows go
+ * before the files: a file still on its way looks for its row once it's stored, and takes
+ * itself back out if the row has gone.
+ */
+async function deletePhotos(
+  c: Context<AppEnv>,
+  tag: string,
+  photos: readonly PhotoToDelete[],
+  wiping = false,
+) {
   if (photos.length === 0) return;
-  await c.env.BLOBS.delete(photos.flatMap((photo) => objectKeys(photo.id)));
-  const deleted = await deletePhotoRows(c.env.DB, tag, photos);
-  const bytes = deleted.reduce((total, photo) => total + photo.size, 0);
-  await releaseStorage(c.env.DB, c.get('account').id, bytes);
+  const mine = await uploadedHere(
+    c,
+    photos.map((photo) => ({ id: photo.id, tag: photo.refundTag })),
+  );
+  const givenBack = (photo: PhotoToDelete): GivenBack =>
+    mine.has(photo.id) ? 'caller' : wiping ? 'none' : 'refund';
+  const bytes = await deletePhotoRows(c.env.DB, tag, photos, givenBack);
+  await c.env.BLOBS.delete(photos.flatMap((photo) => objectKeys(photo.blob)));
+  await releaseStorage(c, bytes);
+}
+
+/** How many refunds one claim looks through. */
+export const REFUND_SCAN = 500;
+
+/**
+ * Takes the refunds after `after` (a page of them) that this request's token uploaded, and
+ * gives their storage back to its account. Returns where the next page starts.
+ */
+async function claimRefunds(c: Context<AppEnv>, after: string): Promise<string | null> {
+  const tag = c.get('space');
+  const refunds = await listRefunds(c.env.DB, tag, after, REFUND_SCAN);
+  const mine = await uploadedHere(c, refunds);
+  const bytes = await takeRefunds(
+    c.env.DB,
+    tag,
+    refunds.filter((refund) => mine.has(refund.id)),
+  );
+  await releaseStorage(c, bytes);
+  return refunds.length === REFUND_SCAN ? (refunds.at(-1)?.id ?? null) : null;
+}
+
+/**
+ * Lets `work` run to the end even if the client goes away first, since a Worker's tasks are
+ * otherwise cancelled when its client disconnects. Without a Worker context (tests) it just
+ * runs.
+ */
+function finishEvenIfClientLeaves<T>(c: Context, work: Promise<T>): Promise<T> {
+  try {
+    c.executionCtx.waitUntil(work);
+  } catch {
+    // Hono throws here when the app runs without a Worker context.
+  }
+  return work;
 }
 
 const storageFull = messages.storageFull;
@@ -320,9 +410,9 @@ space.get('/photos', async (c) => {
  */
 export const THUMB_READS = 4;
 
-/** Reads one thumbnail in full, or null if it isn't there. */
-async function readThumb(bucket: R2Bucket, id: string): Promise<Uint8Array | null> {
-  const object = await bucket.get(objectKey(id, 'thumb'));
+/** Reads one thumbnail in full, by its files' name, or null if it isn't there. */
+async function readThumb(bucket: R2Bucket, blob: string): Promise<Uint8Array | null> {
+  const object = await bucket.get(objectKey(blob, 'thumb'));
   return object ? new Uint8Array(await object.arrayBuffer()) : null;
 }
 
@@ -365,8 +455,8 @@ function thumbStream(
 
 /**
  * Many encrypted thumbnails in one response, in the order asked (see THUMB_BATCH_MAX for the
- * format). Photos that aren't committed in this space come back empty, so a batch can't
- * reach another space's files.
+ * format). Photos that aren't committed in this space come back empty: files are named by
+ * this space's rows, so a batch can't reach another space's files.
  */
 space.get('/thumbs', async (c) => {
   const ids = (c.req.query('ids') ?? '').split(',');
@@ -377,11 +467,12 @@ space.get('/thumbs', async (c) => {
   if (!valid) return c.json({ error: messages.badRequest }, 400);
   const album = c.get('album');
   const found = album
-    ? await sharedAlbumPhotoIds(c.env.DB, c.get('space'), album, ids)
-    : await committedPhotoIds(c.env.DB, c.get('space'), ids);
+    ? await sharedAlbumPhotoBlobs(c.env.DB, c.get('space'), album, ids)
+    : await committedPhotoBlobs(c.env.DB, c.get('space'), ids);
   const read = (index: number) => {
     const id = ids[index];
-    return id !== undefined && found.has(id) ? readThumb(c.env.BLOBS, id) : Promise.resolve(null);
+    const blob = id === undefined ? undefined : found.get(id);
+    return blob === undefined ? Promise.resolve(null) : readThumb(c.env.BLOBS, blob);
   };
   return c.body(thumbStream(ids.length, read), 200, {
     'content-type': 'application/octet-stream',
@@ -398,8 +489,7 @@ space.post('/photos', async (c) => {
   // abandoned uploads runs alongside; if the reservation lost the race to space it freed,
   // it is tried once more.
   const size = body.thumbSize + body.fullSize;
-  const accountId = c.get('account').id;
-  const reserve = () => reserveStorage(c.env.DB, accountId, size, now);
+  const reserve = () => reserveStorage(c, size, now);
   const [, reserved] = await Promise.all([
     stalePendingPhotos(c.env.DB, tag, now - PENDING_TTL_MS).then((stale) =>
       deletePhotos(c, tag, stale).then(() => stale.length),
@@ -410,10 +500,12 @@ space.post('/photos', async (c) => {
     return c.json({ error: storageFull }, 413);
   }
   const album = c.get('album');
-  const sealedFor =
-    c.get('access') === 'upload' ? { owner: true as const } : album === null ? null : { album };
-  if (!(await insertPendingPhoto(c.env.DB, tag, body, now, sealedFor))) {
-    await releaseStorage(c.env.DB, accountId, size);
+  const fromPhone = c.get('access') === 'upload';
+  const sealedFor = fromPhone ? { owner: true as const } : album === null ? null : { album };
+  // A phone's backup is the owner's, and takes the owner's tag once sealed again.
+  const refundTag = fromPhone ? null : await (await refundTagger(c.get('refundKey')))(body.id);
+  if (!(await insertPendingPhoto(c.env.DB, tag, body, now, sealedFor, refundTag))) {
+    await releaseStorage(c, size);
     return c.json({ error: messages.badRequest }, 409);
   }
   // Nobody sees an upload until it's committed.
@@ -437,6 +529,8 @@ function parsePhotoParams(params: { id: string; part?: string }) {
   return id.success && part.success ? { id: id.data, part: part.data } : null;
 }
 
+const unfinished = 'The upload didn’t finish. Try again.';
+
 /**
  * Uploads one encrypted file of a pending photo. Its size must match what was declared. If
  * the other file is already there, this commits the photo too, which saves the browser a
@@ -453,21 +547,42 @@ space.put('/photos/:id/:part', async (c) => {
   const length = Number(c.req.header('content-length'));
   const body = c.req.raw.body;
   if (length !== expected || !body) return c.json({ error: messages.badRequest }, 400);
-  const key = objectKey(params.id, params.part);
-  const stored = await c.env.BLOBS.put(key, body);
-  if (stored?.size !== expected) {
-    await c.env.BLOBS.delete(key);
-    return c.json({ error: messages.badRequest }, 400);
-  }
-  const other = params.part === 'thumb' ? 'full' : 'thumb';
-  const otherStored = await c.env.BLOBS.head(objectKey(params.id, other));
-  const sizes = {
-    thumbSize: params.part === 'thumb' ? stored.size : (otherStored?.size ?? -1),
-    fullSize: params.part === 'full' ? stored.size : (otherStored?.size ?? -1),
+  const key = objectKey(photo.blob, params.part);
+  const other = objectKey(photo.blob, params.part === 'thumb' ? 'full' : 'thumb');
+  const store = async () => {
+    // R2 stores the file only if none is there yet, checking as part of the write itself, so
+    // an upload that arrives late can't replace the file its photo was committed with.
+    const stored = await c.env.BLOBS.put(key, body, {
+      onlyIf: new Headers({ 'if-none-match': '*' }),
+    });
+    if (stored && stored.size !== expected) {
+      await c.env.BLOBS.delete(key);
+      return c.json({ error: messages.badRequest }, 400);
+    }
+    // The photo is looked for again now that the file is in. One deleted meanwhile (or
+    // deleted and started again under the same id, which names new files) would leave the
+    // file with nothing to delete it, charged to nobody, so it's taken back out.
+    const [file, otherStored, still] = await Promise.all([
+      stored ?? c.env.BLOBS.head(key),
+      c.env.BLOBS.head(other),
+      findPhoto(c.env.DB, tag, params.id),
+    ]);
+    if (still?.blob !== photo.blob) {
+      await c.env.BLOBS.delete(key);
+      return c.json({ error: notFound }, 404);
+    }
+    // A file already there (from a try whose answer was lost) is kept if it's the right size.
+    if (file?.size !== expected) return c.json({ error: unfinished }, 409);
+    const sizes = {
+      thumbSize: params.part === 'thumb' ? file.size : (otherStored?.size ?? -1),
+      fullSize: params.part === 'full' ? file.size : (otherStored?.size ?? -1),
+    };
+    const committed = otherStored !== null && (await commitPhoto(c.env.DB, tag, params.id, sizes));
+    c.set('unseen', !committed);
+    return c.json({ committed } satisfies PutFileResponse);
   };
-  const committed = otherStored !== null && (await commitPhoto(c.env.DB, tag, params.id, sizes));
-  c.set('unseen', !committed);
-  return c.json({ committed } satisfies PutFileResponse);
+  // A file that does get stored is always looked at again, even if the client goes away.
+  return finishEvenIfClientLeaves(c, store());
 });
 
 /**
@@ -480,15 +595,15 @@ space.post('/photos/:id/commit', async (c) => {
     return c.json({ error: messages.badRequest }, 400);
   }
   const tag = c.get('space');
-  if (c.get('album') !== null || c.get('access') === 'upload') {
-    const photo = await findPhoto(c.env.DB, tag, id.data);
-    if (!photo || !mayUpload(c, photo)) return c.json({ error: notFound }, 404);
-  }
+  // The row names the photo's files, so it is read first.
+  const photo = await findPhoto(c.env.DB, tag, id.data);
+  if (!photo || !mayUpload(c, photo)) return c.json({ error: notFound }, 404);
+  if (!photo.pending) return c.body(null, 204);
   // The files' sizes go into the commit itself, so it only succeeds if they match what was
-  // declared; the photo is looked up only to say why a commit didn't happen.
+  // declared.
   const [thumb, full] = await Promise.all([
-    c.env.BLOBS.head(objectKey(id.data, 'thumb')),
-    c.env.BLOBS.head(objectKey(id.data, 'full')),
+    c.env.BLOBS.head(objectKey(photo.blob, 'thumb')),
+    c.env.BLOBS.head(objectKey(photo.blob, 'full')),
   ]);
   if (
     thumb &&
@@ -497,32 +612,26 @@ space.post('/photos/:id/commit', async (c) => {
   ) {
     return c.body(null, 204);
   }
-  const photo = await findPhoto(c.env.DB, tag, id.data);
-  if (!photo) return c.json({ error: notFound }, 404);
-  if (!photo.pending) return c.body(null, 204);
-  return c.json({ error: 'The upload didn’t finish. Try again.' }, 409);
+  // Uploading its last file may have committed it meanwhile.
+  const latest = await findPhoto(c.env.DB, tag, id.data);
+  if (!latest) return c.json({ error: notFound }, 404);
+  if (!latest.pending) return c.body(null, 204);
+  return c.json({ error: unfinished }, 409);
 });
 
 space.get('/photos/:id/:part', async (c) => {
   const params = parsePhotoParams(c.req.param());
   if (!params) return c.json({ error: messages.badRequest }, 400);
-  // The row and the file are fetched together; the file is only sent if the row says this
-  // space has the photo (and, for a token given one album, that the album lists it).
+  // The row names the file, so a file is only ever reached through a row of this space (and,
+  // for a token given one album, a photo the album lists).
   const album = c.get('album');
-  const [visible, object] = await Promise.all([
-    album
-      ? sharedAlbumPhotoIds(c.env.DB, c.get('space'), album, [params.id]).then((found) =>
-          found.has(params.id),
-        )
-      : findPhoto(c.env.DB, c.get('space'), params.id).then(
-          (photo) => photo !== null && !photo.pending,
-        ),
-    c.env.BLOBS.get(objectKey(params.id, params.part)),
-  ]);
-  if (!visible || !object) {
-    await object?.body.cancel();
-    return c.json({ error: notFound }, 404);
-  }
+  const blob = album
+    ? (await sharedAlbumPhotoBlobs(c.env.DB, c.get('space'), album, [params.id])).get(params.id)
+    : await findPhoto(c.env.DB, c.get('space'), params.id).then((photo) =>
+        photo && !photo.pending ? photo.blob : undefined,
+      );
+  const object = blob === undefined ? null : await c.env.BLOBS.get(objectKey(blob, params.part));
+  if (!object) return c.json({ error: notFound }, 404);
   return c.body(object.body, 200, {
     'content-type': 'application/octet-stream',
     'content-length': String(object.size),
@@ -534,7 +643,9 @@ space.put('/photos/:id', async (c) => {
   const id = recordIdSchema.safeParse(c.req.param('id'));
   const body = await readBody(c, updateRecordSchema);
   if (!id.success || !body) return c.json({ error: messages.badRequest }, 400);
-  if (!(await updatePhotoMeta(c.env.DB, c.get('space'), id.data, body.meta))) {
+  const ownerTag =
+    c.get('member') === null ? await (await refundTagger(c.get('refundKey')))(id.data) : null;
+  if (!(await updatePhotoMeta(c.env.DB, c.get('space'), id.data, body.meta, ownerTag))) {
     return c.json({ error: notFound }, 404);
   }
   return c.body(null, 204);
@@ -584,8 +695,23 @@ space.delete('/photos/:id', async (c) => {
   const allowed =
     photo !== null && (c.get('album') === null || (photo.pending && mayUpload(c, photo)));
   if (!photo || !allowed) return c.json({ error: notFound }, 404);
-  await deletePhotos(c, tag, [{ id: photo.id, size: photo.thumbSize + photo.fullSize }]);
+  const size = photo.thumbSize + photo.fullSize;
+  await deletePhotos(c, tag, [
+    { id: photo.id, blob: photo.blob, size, refundTag: photo.refundTag },
+  ]);
   return c.body(null, 204);
+});
+
+/**
+ * Gives this token's account back the storage of photos it uploaded here that someone else
+ * deleted since, a page of the space's refunds at a time. Nothing anyone sees changes.
+ */
+space.post('/refunds', async (c) => {
+  const body = await readBody(c, claimRefundsSchema);
+  if (!body) return c.json({ error: messages.badRequest }, 400);
+  const next = await claimRefunds(c, body.after ?? '');
+  c.set('unseen', true);
+  return c.json<ClaimRefundsResponse>({ next });
 });
 
 function withEdits(album: StoredAlbum, edits: Map<string, StoredFolderEdit[]>): StoredAlbum {
@@ -622,13 +748,15 @@ space.post('/albums', async (c) => {
   if ((await countAlbums(c.env.DB, tag)) >= MAX_ALBUMS) {
     return c.json({ error: 'You have the most albums Arcafold allows.' }, 409);
   }
-  if (!(await insertAlbum(c.env.DB, tag, body))) {
+  if (!(await insertAlbum(c.env.DB, tag, body, MAX_ALBUMS))) {
     return c.json({ error: messages.badRequest }, 409);
   }
   return c.body(null, 201);
 });
 
 const albumNotFound = 'That album isn’t here anymore.';
+const sharedAlbumOwnerOnly =
+  'Only the library’s owner can delete an album while it’s shared. Ask them to stop sharing it first.';
 
 /** Replaces an album's sealed metadata (renaming it). */
 space.put('/albums/:id', async (c) => {
@@ -650,7 +778,13 @@ space.delete('/albums/:id', async (c) => {
   if (!id.success || !(await readBody(c, emptySchema))) {
     return c.json({ error: messages.badRequest }, 400);
   }
-  if (!(await deleteAlbum(c.env.DB, c.get('space'), id.data))) {
+  // Deleting a shared album stops its sharing, which only the owner may do (as on the route
+  // below), so someone the library is shared with can delete it only once it isn't shared.
+  const byMember = c.get('member') !== null;
+  if (byMember && (await isAlbumShared(c.env.DB, c.get('space'), id.data))) {
+    return c.json({ error: sharedAlbumOwnerOnly }, 403);
+  }
+  if (!(await deleteAlbum(c.env.DB, c.get('space'), id.data, byMember))) {
     return c.json({ error: albumNotFound }, 404);
   }
   // Nobody keeps seeing an album that's gone.
@@ -780,7 +914,10 @@ space.delete('/albums/:id/removed/:photo', async (c) => {
 
 /**
  * Deletes everything in the space: every photo, its files, every album, its sharing, its
- * upload key and phones' upload tokens, its people and its search vectors.
+ * upload key and phones' upload tokens, its people and its search vectors, its refunds and
+ * its sealed refund key. The owner gets back the storage of their own photos, and of refunds
+ * owed to them; what members uploaded can't go back to them once they can't reach the space
+ * (docs/security.md).
  */
 space.delete('/', requireOwner, async (c) => {
   if (!(await readBody(c, emptySchema))) return c.json({ error: messages.badRequest }, 400);
@@ -789,8 +926,12 @@ space.delete('/', requireOwner, async (c) => {
   for (;;) {
     const photos = await somePhotos(c.env.DB, tag, 500);
     if (photos.length === 0) break;
-    await deletePhotos(c, tag, photos);
+    await deletePhotos(c, tag, photos, true);
   }
+  for (let after: string | null = ''; after !== null;) {
+    after = await claimRefunds(c, after);
+  }
+  await deleteRefunds(c.env.DB, tag);
   await deleteAlbums(c.env.DB, tag);
   await deleteSharing(c.env.DB, tag);
   await deleteUploadKeys(c.env.DB, tag);
@@ -799,7 +940,7 @@ space.delete('/', requireOwner, async (c) => {
     (await deleteProfilePhoto(c.env.DB, tag)) +
     (await deleteFaceData(c.env.DB, tag)) +
     (await deleteSearchData(c.env.DB, tag));
-  await releaseStorage(c.env.DB, c.get('account').id, freed);
+  await releaseStorage(c, freed);
   return c.body(null, 204);
 });
 
@@ -858,22 +999,17 @@ space.put('/profile-photo', requireOwner, async (c) => {
   const body = await readBody(c, profilePhotoSchema);
   const image = body && fromBase64Url(body.image);
   if (!body || !image) return c.json({ error: messages.badRequest }, 400);
-  const accountId = c.get('account').id;
-  if (!(await reserveStorage(c.env.DB, accountId, image.length, Date.now()))) {
+  if (!(await reserveStorage(c, image.length, Date.now()))) {
     return c.json({ error: storageFull }, 413);
   }
   const replaced = await replaceProfilePhoto(c.env.DB, c.get('space'), body, image.length);
-  await releaseStorage(c.env.DB, accountId, replaced);
+  await releaseStorage(c, replaced);
   return c.body(null, 204);
 });
 
 space.delete('/profile-photo', requireOwner, async (c) => {
   if (!(await readBody(c, emptySchema))) return c.json({ error: messages.badRequest }, 400);
-  await releaseStorage(
-    c.env.DB,
-    c.get('account').id,
-    await deleteProfilePhoto(c.env.DB, c.get('space')),
-  );
+  await releaseStorage(c, await deleteProfilePhoto(c.env.DB, c.get('space')));
   return c.body(null, 204);
 });
 
@@ -910,7 +1046,8 @@ space.post('/members', requireOwner, async (c) => {
   }
   const access: MemberAccess = body.access ?? 'view';
   const member = { id: body.id, tokenHash, meta: body.meta, album, access };
-  if (!(await insertMember(c.env.DB, tag, member))) {
+  const cap = album === null ? MAX_MEMBERS : MAX_ALBUM_MEMBERS;
+  if (!(await insertMember(c.env.DB, tag, member, cap))) {
     return c.json({ error: messages.badRequest }, 409);
   }
   return c.body(null, 201);
@@ -983,7 +1120,7 @@ space.post('/joined', requireOwner, async (c) => {
   if ((await countJoined(c.env.DB, tag)) >= MAX_JOINED) {
     return c.json({ error: 'You’ve joined as many libraries as Arcafold allows.' }, 409);
   }
-  if (!(await insertJoined(c.env.DB, tag, body))) {
+  if (!(await insertJoined(c.env.DB, tag, body, MAX_JOINED))) {
     return c.json({ error: messages.badRequest }, 409);
   }
   return c.body(null, 201);
@@ -1018,7 +1155,7 @@ space.post('/pending-invites', requireOwner, async (c) => {
       409,
     );
   }
-  if (!(await insertPendingInvite(c.env.DB, tag, body))) {
+  if (!(await insertPendingInvite(c.env.DB, tag, body, MAX_PENDING_INVITES))) {
     return c.json({ error: messages.badRequest }, 409);
   }
   return c.body(null, 201);

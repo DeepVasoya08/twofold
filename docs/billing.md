@@ -23,16 +23,18 @@ yearly payment (`isSubscribable`; not built yet).
 
 ## How the limit is decided
 
-- The `billing` table (migration 0025) holds one row per paid source, today a Razorpay
+- The `billing` table (migration 0032) holds one row per paid source, today a Razorpay
   subscription: the plan, the plan's `storage_bytes` when it was bought, `paid_until`, and
   `grace_until` after a failed renewal. It belongs to the account, never to a space.
 - An account's limit is the largest `storage_bytes` among its rows whose `paid_until` or
   `grace_until` is in the future, and the Free plan's 1 GB otherwise (never less). Nothing
   is ever deleted when a plan ends: uploads stop until the account is under its limit again.
-- `reserveStorage` (`apps/api/src/db.ts`) checks the limit in the same statement that adds
-  an upload's bytes, so parallel uploads can't go over and a plan ending mid-upload can't be
-  raced. `GET /api/account/storage` returns `{ used, limit }`, and the web and phone apps
-  show that limit, the same in both spaces.
+- `reserveStorage` (`apps/api/src/account-counts.ts`) reads the limit from `billing`, then
+  adds an upload's bytes to the account's counters only if the total stays within it, in one
+  call that runs whole, so parallel uploads can't go over
+  ([security.md](security.md#account-totals-live-outside-the-database)).
+  `GET /api/account/storage` returns `{ used, limit }`, and the web and phone apps show that
+  limit, the same in both spaces.
 - Keeping `storage_bytes` on the row means a later change to a plan's size leaves existing
   subscribers as they are until they change plan. Each subscription also keeps the price it
   was created at, so a later price change doesn't make their payments look wrong.

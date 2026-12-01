@@ -5,11 +5,14 @@ import { MAX_ALBUM_MEMBERS, MAX_FOLDER_EDITS, SPACE_HEADER, readThumbBatch } fro
 import type { AlbumItemList, AlbumList, MemberList, PhotoPage } from '@arcafold/types';
 
 import type { Env } from './env';
+import { createTestCounters } from './test/counters';
 import { createTestDb } from './test/d1';
+import type { Pace } from './test/d1';
 import { Client, makeKeyring, newLoginKey } from './test/fixtures';
 import { createTestR2 } from './test/r2';
 
 let env: Env;
+let pace: Pace;
 let owner: Client;
 let guest: Client;
 
@@ -30,7 +33,8 @@ function useSpace(c: Client, token: string): void {
 
 beforeEach(async () => {
   const db = createTestDb();
-  env = { DB: db.db, BLOBS: createTestR2().bucket };
+  pace = db.pace;
+  env = { DB: db.db, BLOBS: createTestR2().bucket, COUNTERS: createTestCounters().namespace };
   owner = await signUp('sam@example.com');
   guest = await signUp('kim@example.com');
   useSpace(owner, random(16));
@@ -244,6 +248,26 @@ describe('sharing an album', () => {
     expect((await owner.request('POST', '/space/members', library)).status).toBe(201);
   });
 
+  it('can’t be raced past one album’s limit', async () => {
+    const album = await addAlbum();
+    await shareAlbum(album);
+    pace.slow = true;
+    const results = await Promise.all(
+      Array.from({ length: MAX_ALBUM_MEMBERS * 3 }, () =>
+        owner.request('POST', '/space/members', {
+          id: newId(),
+          token: random(16),
+          meta: newMeta(),
+          album,
+        }),
+      ),
+    );
+    expect(results.filter((res) => res.status === 201)).toHaveLength(MAX_ALBUM_MEMBERS);
+    expect(results.filter((res) => res.status === 409)).toHaveLength(MAX_ALBUM_MEMBERS * 2);
+    const listed = await owner.request('GET', '/space/members');
+    expect((await listed.json<MemberList>()).members).toHaveLength(MAX_ALBUM_MEMBERS);
+  });
+
   it('stops for everyone when sharing stops or the album is deleted', async () => {
     const album = await addAlbum();
     const photo = await upload();
@@ -291,6 +315,24 @@ describe('sharing an album', () => {
     expect((await putItem(album, added, newMeta(), guest)).status).toBe(204);
     expect(await itemIds(album)).toEqual([added]);
     expect((await guest.request('DELETE', `/space/albums/${album}/shared`, {})).status).toBe(403);
+  });
+
+  it('keeps library members from deleting a shared album, which would stop its sharing', async () => {
+    const album = await addAlbum();
+    await shareAlbum(album);
+    const member = await addAlbumMember(album);
+    const libraryMember = { id: newId(), token: random(16), meta: newMeta(), access: 'edit' };
+    expect((await owner.request('POST', '/space/members', libraryMember)).status).toBe(201);
+    useSpace(guest, libraryMember.token);
+    const refused = await guest.request('DELETE', `/space/albums/${album}`, {});
+    expect(refused.status).toBe(403);
+    expect((await refused.json<{ error: string }>()).error).toMatch(/owner/);
+    // The album, and the person it was shared with, are still there.
+    const members = await (await owner.request('GET', '/space/members')).json<MemberList>();
+    expect(members.members.map((each) => each.id)).toContain(member.id);
+    // Once the owner stops sharing it, a library member may delete it like any other album.
+    expect((await owner.request('DELETE', `/space/albums/${album}/shared`, {})).status).toBe(204);
+    expect((await guest.request('DELETE', `/space/albums/${album}`, {})).status).toBe(204);
   });
 });
 

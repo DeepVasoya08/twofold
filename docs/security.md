@@ -10,19 +10,29 @@ non-negotiable; this document is the threat model and key design as they stand.
   The API imports only `@arcafold/crypto/webcrypto`, which never loads libsodium.
 - The web app and the API share one origin (a single Worker), so there is no CORS
   surface and `'self'` in `connect-src` covers API calls. The only other hosts the app may
-  connect to are Google's Photos Picker API (`photospicker.googleapis.com`) and the host
-  picked photos download from (`*.googleusercontent.com`), for Connect Google Photos.
+  connect to are Google's Photos Picker API (`photospicker.googleapis.com`), the host
+  picked photos download from (`*.googleusercontent.com`) and Google's token revocation
+  (`oauth2.googleapis.com`), for Connect Google Photos.
 - The web app ships a strict Content-Security-Policy and related headers via
   `apps/web/public/_headers` (Workers Static Assets). `'wasm-unsafe-eval'` is allowed so
   libsodium's WebAssembly can load. libsodium is loaded on first use, not on the welcome page.
   `Strict-Transport-Security` makes browsers use HTTPS only, ahead of a custom domain.
+  `apps/web/src/headers.test.ts` keeps `script-src` to the app's own files, with no inline
+  code or `eval`, so a script added to the pages on the way (Cloudflare's Web Analytics beacon
+  or its JavaScript Detections, if switched on) can't run.
 - API responses get their own, stricter headers (`default-src 'none'`, `X-Frame-Options:
 DENY`, `no-referrer`, `nosniff`, `Cache-Control: no-store`) in `apps/api/src/app.ts`.
+- `/.well-known/security.txt` (RFC 9116) says where to report a security problem: the
+  contact address the legal pages give (`apps/web/src/legal/details.ts`). It is written at
+  build time and runs out a little under a year later, so every deploy renews it.
 - CI runs `pnpm audit --audit-level high` on every PR and push to `main`. An advisory with
   no fixed version, reached only by dev or build tools, may be ignored by its GHSA id under
   `auditConfig.ignoreGhsas` in `pnpm-workspace.yaml`, with a note saying why; take it out
   once a fix ships.
-- Credentials live only in GitHub secrets (`CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`).
+- Credentials live only in the `production` environment's GitHub secrets
+  (`CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`), which only jobs running on `main` can
+  read ([deployment.md](deployment.md#4-keep-the-token-to-main)). Deploy staging uses
+  the same token, so it builds only `main`, never an unreviewed branch.
 
 ## Key slots
 
@@ -64,15 +74,65 @@ The recovery key is 128 random bits written as 12 BIP-39 words (with BIP-39's 4-
 checksum). It is already uniformly random, so its `master` is a keyed BLAKE2b
 (`crypto_generichash` keyed by the salt) instead of Argon2id.
 
+### A new main password or recovery key moves the main library
+
+The space id is the token the library's storage is reached with. So that a replaced
+password or recovery key, or an old copy of the keyring, leads nowhere, a **new main
+password**, a **new recovery key** and **recovering with the recovery key** all move the
+main library to a new random space id (`withNewSpaceId` in `packages/crypto/src/keyring.ts`,
+`moveMainLibrary` in `packages/core/src/account.ts`):
+
+1. The device makes the new id, keeps the space key, and seals slots 0 and 1 again to hold
+   both. The key stays the same, so nothing in the library is sealed again: records name
+   their kind and id in their associated data, not the space.
+2. A main password change always comes with **new recovery words**, shown before anything
+   changes: slot 1 has to be sealed again to follow the new id, which takes a recovery key,
+   and asking for the old words would mean everyone needs them at hand. A new recovery key
+   on its own needs the main password, for the same reason. Recovering seals slot 1 again
+   with the same key, so the words that were just used keep working.
+3. `PUT /api/account/keyring` carries the move (`move: { from, to }`, both space tokens).
+   In one D1 batch the server replaces the keyring, signs out the account's other devices,
+   moves every row kept under the old tag to the new one (`apps/api/src/space-move.ts`;
+   a test checks that it names every table with a `space` column) and records the old tag
+   in `moved_spaces`. Everything after the keyring update is guarded on the keyring's new
+   random version, so if the keyring isn't replaced, nothing moves. Files in R2 are named
+   by photo id, not by space, so they stay where they are. The key the owner's uploads are
+   tagged with goes along too, sealed for the new token
+   ([below](#who-gets-storage-back)), so their storage still comes back.
+4. From then on the old token reaches nothing: every request with it gets a `410` with
+   code `space-moved`, whichever account sends it, so a browser tab still holding the old
+   keys can't add photos where nobody would find them. The app locks such a tab, and
+   unlocking fetches the new keyring. Its own move's late answers don't lock the tab that
+   made it (`whileMovingAway` in `packages/core/src/api.ts`).
+5. The new id must be one nothing uses: no rows under its tag, no share or upload token that
+   hashes to it, and not moved from before, so a move can't merge two spaces, take over a
+   token or bring an old id back (409).
+
+**What keeps working.** People the library is shared with hold their own share tokens,
+which name the library by its tag, so they move with it and keep their access: the change
+dialog says so, and Settings can stop sharing with anyone. Phones' upload-only tokens move
+with it too, though each phone is signed out like every other device.
+
+**The private space never moves.** Moving it would show the server which space it is.
+Private-slot changes send a move too, of two fresh random tokens that no space uses, so
+every keyring change has the same shape. The private password can be changed from inside
+the private space as before, and so can the main password: the main library then moves
+while this device stays in the private space.
+
 ### Why nobody can tell whether a private space exists
 
 - At sign-up slot 2 and verifier 2 are **random bytes** of exactly the same size as real
   ones. A secretbox ciphertext under an unknown key is indistinguishable from random, so
   one copy of the stored keyring looks the same with or without a private space (but two
-  copies can differ; see the trade-offs below).
+  copies can differ; see the trade-offs below). The keyring's `version`, which a change
+  must name so two devices can't overwrite each other, is random too and new on every
+  change, never a count, so one copy doesn't say whether the keyring ever changed
+  (`apps/api/src/keyring-version.ts`).
 - Every change uploads **all three slots and verifiers** together (`PUT
-/api/account/keyring`). Changing the main password, making a new recovery key and setting
-  up a private space are the same request. D1 keeps no per-slot columns or timestamps.
+/api/account/keyring`), with a space move. Changing the main password, making a new
+  recovery key and setting up a private space are the same request; only the main library
+  ever moves, and a private-slot change names two fresh random tokens instead. D1 keeps no
+  per-slot columns or timestamps.
 - **Unlocking** on a device that is already signed in fetches the keyring and tries the
   password against every slot locally, always all of them. Nothing is sent to the server.
 - **Logging in** on a new device sends the login key; the server compares it against all
@@ -90,6 +150,42 @@ checksum). It is already uniformly random, so its `master` is a keyed BLAKE2b
 - Setting up a private space from the main library writes a new slot 2, replacing any
   private space that was there (the main library cannot know). The dialog says so to
   everyone, always.
+- **Ids are unique only within their space.** Every table the device names records in is
+  keyed by space and id (`apps/api/migrations/0029_per_space_ids.sql`), so the same id can
+  be used in two spaces. Adding a record can only ever find that the open space already has
+  its id: asked about an id the private space uses, the main library (or someone it was
+  shared with, after they're removed) gets the same answer as for a new one. Each upload's
+  files get a name of their own from the server (see "What the server keeps"), so two
+  spaces' photos never share a file, and a file is only ever reached through its own
+  space's row.
+- **On the phone, the private space's uploads end at the lock.** While photos are on their
+  way, Android shows a progress notification, the same in both spaces. Photos added to the
+  private space stop when Arcafold locks, which takes that notification away, and never get
+  the "N photos added" notice the main library's uploads leave behind: it stays after the
+  lock, and a main library without those photos would give the private space away
+  (`apps/mobile/src/library/close-uploads.ts`). A photo already being sent as it locks
+  (three at most) can't be called back and lands quietly. Android's notification history,
+  where the phone has it turned on, can still list the progress notification for a day.
+
+### Addresses hold no ids
+
+The web app's addresses never hold an id. A photo, album, smart album, file, folder or
+person is named in an address (and in a photo's `?from=`) by a random name it gets the
+first time an address points at it, and every name is forgotten when Arcafold locks or
+signs out (`apps/web/src/app/addresses.ts`). So the tab's Back button and the browser's
+own history (90 days in Chrome) only ever hold names that mean nothing afterwards. After a
+lock, any of them leads to the list it was in (Photos, Albums, Files or People), the same
+way whether it came from the main library or the private space, and the server has never
+seen one, so it can't be asked about. A page reload locks, so it forgets the names too.
+
+A photo saved straight from the viewer is named by when it was taken (with no dot, so the
+browser adds its type's extension), never by its id. Copies saved from a selection or an
+album are named by date too (see "Downloading copies").
+
+What the browser still keeps: which kinds of pages were open and when (that an album was
+open at 21:40, say), and the names of saved copies. Someone holding the unlocked browser
+can tell that Arcafold was used, but not in which space, nor match a page to anything the
+main library or the server holds.
 
 ### Trade-offs we accepted
 
@@ -101,9 +197,34 @@ checksum). It is already uniformly random, so its `master` is a keyed BLAKE2b
   its key. So anyone who can compare two copies of an account's row (a compromised server
   watching the `PUT`, or D1 Time Travel, a backup or an export, which keep earlier copies
   for days) sees when slot 2 alone changed, and so that a private space was set up or its
-  password changed. It reveals nothing else: no photos, keys or passwords. Closing it would
-  need a new construction (ruled out by "never invent crypto") or a private password that can
-  only be set at sign-up and never changed; we accepted the gap instead.
+  password changed. So can someone who knows the main password and saved the keyring from
+  an earlier sign-in, with no server access at all: signing in again gets the new one, and
+  the sign-out every keyring change causes even tells them when. It reveals nothing else:
+  no photos, keys or passwords, and the setup and change dialogs say so. Closing it would
+  need a new construction (ruled out by "never invent crypto") or a private password that
+  can only be set at sign-up and never changed; we accepted the gap instead.
+- **A move changes the library's id, not its key.** Sealing every record again under a new
+  key would take as many requests as the library has records, with no single moment when the
+  old key stops working; moving the id is one step. So someone who kept the old key and later
+  gets a copy of the stored data itself (a leak of D1 and R2, or an insider) could still open
+  what is added after the move. Everyone else reaches storage only through the API, which
+  refuses the old id.
+- **Moving the main library lines it up with its account in D1's history.** Its rows move
+  in the same batch as the account's keyring, so a compromised server watching the `PUT`,
+  or D1 Time Travel or two backups, can see which tag was that account's main library, and
+  that rows moved for a main-library change and not for a private-slot change (which slot
+  comparison already shows, above). It says nothing about a private space, which never
+  moves; moving that too is what would give it away. `moved_spaces` keeps old tags only,
+  never where they went, whose they were or when.
+- **A password manager can keep the private password.** Log in and Unlock have one
+  password box for both passwords, so it has to stay an ordinary password box, and a
+  browser's own password manager may offer to save or update the password typed there.
+  Saved, the private password shows to anyone who can open the saved passwords. Its own
+  boxes (setup, change, move) ask the common managers to leave them alone, and the setup box
+  tells people to choose Never whenever a browser or manager offers to save it. On the phone,
+  the unlock box and the move sheet are kept out of Android's autofill altogether; signing
+  in on a new phone still offers autofill. Boxes that aren't password boxes would escape
+  managers, but keyboards learn what's typed in them, which is worse.
 - **A compromised, live server could notice a second login key** when someone logs in with
   the private password on a new device (the stored data still reveals nothing). A
   compromised server could equally serve altered JavaScript, which is the limit of any
@@ -115,25 +236,41 @@ checksum). It is already uniformly random, so its `master` is a keyed BLAKE2b
   nothing ties a space to its owner.
 - **Some ciphertext can be orphaned.** Setting up a private space from the main library
   replaces any existing one without being able to delete its photos, and deleting an
-  account can only wipe spaces whose keys are on the device. What's left can never be
-  decrypted or reached again, but it isn't deleted.
+  account can only wipe spaces whose keys are on the device. What's left isn't deleted, and
+  nobody can decrypt it without keys those devices no longer hold. A replaced private
+  space's files still count against the account's storage; a deleted account's count goes
+  with it. So a modified app that deletes its account without wiping its spaces, and kept
+  their tokens and keys, still reaches them and can sign up again from zero, which gets it
+  no more than signing up with another email address would.
 - **The storage quota keeps a total per account.** Each account may keep its plan's
-  storage of ciphertext (1 GB on Free) across every space it uploads to (`stored_bytes` on
-  `accounts`, the limit from `billing`; see [billing.md](billing.md)). Only the total
-  is stored, never which photos or spaces it is made of, but with few accounts the total can
-  be matched against the sizes of spaces (500 MB = 300 + 200) and so show which spaces,
-  including a private one, belong to an account. Deepu chose an exact per-account cap over a
+  storage of ciphertext (1 GB on Free) across every space it uploads to (the total in the
+  account's counters, outside the database, and the limit from `billing`; see
+  [below](#account-totals-live-outside-the-database) and [billing.md](billing.md)). Only the
+  total is stored, never which photos or spaces it is made of, but with few accounts the
+  current total can be matched against the sizes of spaces (500 MB = 300 + 200) and so show
+  which spaces, including a private one, belong to an account. Deepu chose an exact per-account cap over a
   per-space one knowing this. Uploads are charged to the uploading account when they start,
-  and deleted photos are given back to the account that deletes them (storage doesn't know
-  who uploaded them), so a member deleting an owner's photo frees the member's quota, not
-  the owner's.
+  and a deleted photo's storage goes back to the account that uploaded it, whoever deletes
+  it, without the database keeping who that is ([below](#who-gets-storage-back)).
+- **What lands in the database is limited per account and per day.** Files count against
+  storage, but sealed records, search and face data and invites live in D1, which is far
+  smaller than R2 and serves everyone, and spaces are unlimited (any token opens one). So
+  every JSON write to `/api/space/*` and `/api/invites` counts its body (at least 512 bytes)
+  against a daily limit per account, before it runs, and each count runs whole, so parallel
+  writes can't get past it: 32 MiB a day on Free, or 1/256 of a paid plan's storage if
+  that's more (`apps/api/src/write-limit.ts`). That is far more than a Free library's
+  records, and a whole paid library's import stays under it. The day's count is kept with
+  the account's other counts, outside the database
+  ([below](#account-totals-live-outside-the-database)). Once D1 is over 5 GB, every counted
+  write logs its size, so a filling database shows up long before its 10 GB limit.
 - **Infrastructure keeps its own history.** R2 records when each object was uploaded, and
   D1 keeps point-in-time history for its Time Travel window, so a deleted photo's sealed
   row (not its key or contents) can outlive the delete for that long.
 - **Backups keep 30 days of history too.** A nightly export of D1 is kept for 30 days
   ([backups.md](backups.md)). It holds what D1 holds (sealed records, salts, login
-  verifiers, emails, the per-account storage total), so it carries the same signals as Time
-  Travel: earlier copies of each keyring row, and deleted rows for up to 30 days. Each export
+  verifiers, emails, but not the account totals and counts, which live outside it), so it
+  carries the same signals as Time Travel: earlier copies of each keyring row, and deleted
+  rows for up to 30 days. Each export
   is sealed (`crypto_box_seal` of a fresh secretstream key, `@arcafold/crypto/backup`) to a
   public key whose secret half is kept offline, so a leaked export can't be used for
   offline password guessing. A restore drill opens one on the owner's own computer and
@@ -155,6 +292,110 @@ checksum). It is already uniformly random, so its `master` is a keyed BLAKE2b
 - The two passwords must differ; the client refuses a new password that already opens
   another slot.
 
+### Account totals live outside the database
+
+Some counts belong to an account and change whenever one of its spaces does: its storage
+total (an upload or a delete in any space), what it added to the database today (any write
+to a space) and its recent wrong invite codes (joining a library from a space). Kept in D1,
+each change would land next to the space rows that changed with it, and D1 keeps earlier
+copies: Time Travel for 30 days and a nightly export kept for 30 days. Two copies a day
+apart would show which accounts' counts moved and which spaces' rows changed in between,
+and with few accounts that lines a private space up with its owner.
+
+So they live in a Durable Object per account instead (`AccountCounters` in
+`apps/api/src/counters.ts`, bound as `COUNTERS`, named after the account id): the storage
+total, and a window for each count (its start and its total). It holds no space ids and no
+list of changes, only the current values, and while an account's spaces change, no row
+outside the spaces' own rows changes in the database (`account-counts.test.ts` checks
+every table that isn't kept per space). Each call reads and writes the object's storage
+synchronously, so it runs whole before the next one starts and parallel uploads can't
+together go over the limit. Deleting the account deletes its counters.
+
+What's left:
+
+- **The counters' storage has Cloudflare's own 30-day history.** Every Durable Object kept
+  in SQLite (the only kind a new Worker can create) has point-in-time recovery for 30 days,
+  and it can't be turned off. Only code running inside the object can reach it: there is no
+  export or dashboard view of past values, and going back means rewinding the object. So
+  reading it takes deploying changed Worker code, and someone who can deploy the Worker can
+  already watch which session uses which space token (above).
+- **The current total can still be matched** against the sizes of spaces by someone who can
+  read both the counters and the database, as the storage quota trade-off above says.
+- **Accounts made before this change** kept their totals in D1 (`stored_bytes` on
+  `accounts`). The first request that needs an account's total moves what is left there to
+  its counters, only once even when requests run in parallel, and leaves 0. Until then the
+  old value doesn't change, so it says nothing about later uploads.
+- **Account routes record a session's last use, to the hour** (`last_active` on
+  `sessions`), and joining a library goes through `/api/invites`, an account route. An hour
+  is far coarser than the changes above, and space routes never record it.
+- **A database restore doesn't rewind the counters**, and they can't be rebuilt from the
+  database or the photo bucket, because nothing there says which spaces are whose. After a
+  rewind, a total still counts photos uploaded after the restore point
+  ([backups.md](backups.md#restore)).
+
+### Who gets storage back
+
+An upload counts against the account that uploads it, wherever it goes: its own library,
+a library shared with it, or an album someone shared with it to add to. When the photo is
+deleted, its storage goes back to that account, whoever deletes it. Storage isn't linked to
+accounts, so the server has to know who uploaded a photo without keeping it.
+
+Each new photo gets a refund tag (`refund_tag` on `photos`): an HMAC of its id keyed with
+the uploader's token (`refundTagger` in `packages/crypto/src/webcrypto.ts`). That is a
+member's own share token for a member. For the owner it is the token the space was first
+used with: the space's own token, until a new main password or recovery key moves the
+library to a new one ([above](#a-new-main-password-or-recovery-key-moves-the-main-library)).
+The move keeps the first token, sealed so that only the new token opens it (`refund_keys`,
+`sealRefundKey`: AES-256-GCM under a key derived from the new token with HKDF-SHA-256),
+and requests with the new token open it to tag and to recognise the owner's uploads, from
+before the move and after. It is kept only while something in the library carries a tag;
+otherwise the new token simply becomes the key. So a private-slot change, which names two
+fresh tokens, leaves no sealed token behind, and can't be told from a move that way. A phone's upload-only backup is the owner's and starts without
+a tag; the owner's device takes the owner's tag for it as it seals it again. The database
+keeps no token in the clear, only each one's SHA-256 and that sealed first token, so from
+the database a tag can't be made, matched to anyone, or matched to another photo's tag:
+every tag looks random, two photos from one person included.
+
+When a photo is deleted, the server makes the tag again with the token of the request
+deleting it:
+
+- **If it matches** (or the photo has no tag and the request is the owner's), the uploader
+  is deleting it, and the storage goes straight back to their account.
+- **Otherwise it becomes a refund** (`refunds`: the space, the photo id, its tag and its
+  size), in the same batch that deletes the photo, so a photo deleted twice at once makes
+  one refund or one direct return, never both. A photo started again under the same id and
+  deleted again before its uploader takes the first refund adds to it. The uploader's apps take their refunds each
+  time they list that library (`POST /api/space/refunds`): the server looks through a page
+  of 500 of the space's refunds, takes those whose tags the request's token makes, and gives
+  their storage to the account signed in. A refund is deleted as it is taken, so it is taken
+  once. Nothing anyone sees changes, so the space's stamp stays.
+
+An upload abandoned for a day is cleared by the next upload to its space in the same way.
+Wiping a space (the owner's `DELETE /api/space`) gives the owner back their own photos and
+the refunds owed to them, and deletes every other refund along with the space, and its
+sealed first token.
+
+What's left:
+
+- **Someone who can't reach a library anymore can't take back what's owed there.** Refunds
+  are taken with the token the upload came with, so once a member leaves, is removed, or the
+  library is deleted (wiped, or with its owner's account), what they uploaded there stays
+  counted against them. Photos they added that are still in the library keep counting too,
+  as before: they are still stored.
+- **Photos from before this change have no tag** and count as the owner's: when one is
+  deleted, its storage goes to the owner, whoever uploaded it.
+- **A live server sees who uploads and deletes what**, as it always has (it charges the
+  uploading account when an upload starts). It just doesn't keep it.
+- **Refunds wait in the database until taken**, with their sizes, as the photos' rows did,
+  and nothing more. A claim's answer only says where the next page starts, which tells
+  someone given one album no more than that the space has had over 500 photos deleted by
+  someone other than whoever added them.
+- **Whoever held the library's first token can still make the owner's tags.** That is
+  someone who knew the first main password or recovery key and kept the keyring of the time.
+  With a copy of the database too, they could tell the owner's uploads from members'. A
+  move keeps the space key as well, though, so such a copy is open to them anyway
+  ([above](#a-new-main-password-or-recovery-key-moves-the-main-library)).
+
 ## Photo storage
 
 Photos and albums belong to a **space**, never to an account. A space can be shared with
@@ -166,7 +407,9 @@ other accounts; see [Sharing](#sharing).
   and no table that maps one to the other, so the database can't say whose photos these
   are, or whether an account has one space or two. Storage routes still need a signed-in
   session, so only accounts can use storage, but the session is not recorded with what it
-  writes.
+  writes. A main library that moved to a new id (see
+  [above](#a-new-main-password-or-recovery-key-moves-the-main-library)) leaves its old tag
+  in `moved_spaces`, and the old token is refused from then on.
 - **Photo keys.** Every photo has its own random key. Its two files, a 640px JPEG preview
   made on the device and the original byte for byte, are each encrypted with
   `crypto_secretstream_xchacha20poly1305` in 64 KiB chunks, so any change, reordering or
@@ -176,16 +419,25 @@ other accounts; see [Sharing](#sharing).
   under a `crypto_kdf` subkey of the space key (context `arcspace`). The associated data is
   the record's kind and id, so the server can't swap one record for another, and the
   plaintext is padded to 256-byte blocks. Records that don't open are left out.
-- **What the server keeps.** Per photo: a random id, the space tag, the sealed record and
-  the two ciphertext sizes; R2 objects are `photos/<id>/thumb` and `photos/<id>/full`.
+- **What the server keeps.** Per photo: its id (random, from the device, and unique only
+  within its space), the space tag, the sealed record, the two ciphertext sizes and a
+  random name for its files that the server picks for each upload (`blob`); R2 objects
+  are `photos/<name>/thumb` and `photos/<name>/full`, so they say nothing about a photo's
+  id or space. Photos from before ids were per space keep their id as that name.
   Rows carry no timestamps; `pending_since` is set only while an upload hasn't been
   committed, so abandoned uploads in a space are cleaned up after a day.
 - **Uploads** are created, then both files are sent with their declared sizes (checked
   again after R2 stores them). The second file to land commits the photo, and the commit
   itself checks both sizes against what was declared; a separate commit call is a
   fallback. Nothing is listed or served until commit,
-  and a committed photo's files can't be overwritten. Records are at most 2 KiB, previews
-  1 MiB and originals 64 MiB of ciphertext.
+  and a committed photo's files can't be overwritten. A file is only ever stored where
+  none is yet (`If-None-Match: *`, which R2 checks as part of the write), so even an
+  upload that was already under way when its photo was committed can't replace a file
+  afterwards; a retry finds the earlier file and keeps it. Once a file is stored, the
+  upload looks for its photo again and takes the file back out if the photo was deleted
+  meanwhile (deleting removes rows before files, and the upload carries on even if the
+  client disconnects), so no file is left that nothing refers to and nobody is charged
+  for. Records are at most 2 KiB, previews 1 MiB and originals 64 MiB of ciphertext.
 - **Recently deleted.** Deleting a photo first sets a `trashed` flag on its row and
   replaces its sealed record in the same statement (`POST /api/space/trash`); restoring
   clears it (`POST /api/space/trash/restore`). The record carries when it was deleted;
@@ -201,8 +453,12 @@ other accounts; see [Sharing](#sharing).
   only the photos the person picks). Google sends the access token back in the URL fragment
   of `/import/google/done`, which never reaches a server; that page passes it to the app over
   a same-origin `BroadcastChannel`, checked against a random `state`, wipes it from the
-  address bar and closes. The token is kept in memory only, never logged or stored, and
-  forgotten when the import ends or the vault locks. Each picked photo downloads from Google
+  address bar and closes. The token is kept in memory only, never logged or stored. The
+  browser may still keep that address, token and all, in its history, so the app signs out
+  of Google (ends the Picker session, then revokes the token at
+  `oauth2.googleapis.com/revoke`) as soon as it no longer needs it: when the import ends,
+  when picking is cancelled or fails, and when the vault locks. A token that can't be
+  revoked runs out within the hour. Each picked photo downloads from Google
   straight into the browser and goes through the same encryption as an upload; Arcafold's
   server never sees the photos or the Google account.
 - **Fingerprints.** Each new photo's sealed record also holds `fp`, a keyed BLAKE2b hash
@@ -254,8 +510,8 @@ name, parent?, deletedAt? }`: it has a `name` rather than an album's `title`, so
   most 128 KiB of ciphertext), and wiping the space removes it. The account's **name** is
   not secret: sign-up sends it in plaintext, and `PUT /api/account/name` changes it with the
   session alone.
-- **Storage used.** Both spaces show the account's total (`GET /api/account/storage`,
-  `stored_bytes`), asked for once the space has loaded and again after its photos change.
+- **Storage used.** Both spaces show the account's total (`GET /api/account/storage`, from
+  its counters), asked for once the space has loaded and again after its photos change.
   Deepu chose this knowing the trade-off: someone with only the main password can see the
   total is larger than the main library's photos explain, which hints that a private space
   exists (photos added to libraries shared with you also count, which gives an innocent
@@ -330,7 +586,9 @@ under). It never gets the space key or the space id.
   confirmed) and changeable at any time with `PUT /api/space/members/:id`. The server
   enforces it on every request: a `view` token may only make `GET` requests (and leave), so
   it can view and download but not add, change, favorite or delete anything; an `edit`
-  token can also add, favorite and delete photos, and add, rename and delete albums. A
+  token can also add, favorite and delete photos, and add, rename and delete albums (but
+  not delete an album while it's shared, since that would stop its sharing, which only the
+  owner may do). A
   member asks what it may do with `GET /api/space/membership`, so the app only offers what
   the server will allow; if that can't be read, the app treats the library as view-only.
   Album members are always `view`. Members from before this existed kept `edit`, which is
@@ -351,7 +609,10 @@ under). It never gets the space key or the space id.
   device that can share files, through the system share sheet. Those copies are not
   encrypted, and the dialog says so before anything is saved. File names come from when
   each photo was taken and the zip is called `Arcafold <date>.zip`, so neither names the
-  space or album. Download links are temporary object URLs, revoked after a few seconds.
+  space or album. A file (not a photo) keeps its own name, which anyone who can add to a
+  shared folder chooses, so it is cleaned when its record is opened and again when a copy
+  is named (`cleanFileName`: no folders, `..` or control characters), and the phone's saver
+  refuses any name that would land outside its folder. Download links are temporary object URLs, revoked after a few seconds.
   Closing the download dialog keeps the download (and its decrypted copies) in memory so
   it can finish in the background; they're dropped once saved, when the download is
   cancelled, or when the vault locks.
@@ -376,6 +637,13 @@ under). It never gets the space key or the space id.
   sealed metadata, so the owner (and other members) see "Added by" without the server
   learning it. Photos from a joined library appear in the joiner's open space, marked with
   the owner's name, and can't be moved to the joiner's other space.
+- **Your own ids win.** A joined library, album or folder lists its albums and folders in
+  records its owner seals, so it could name one of yours, and since ids are unique only
+  within a space, its photos can have your photos' ids. The joiner's device leaves out any
+  entry with an id of its own albums, folders or photos, with any folder listed inside one,
+  and keeps a share's photos out of its own albums. What you add to, make in or rename in
+  your own album or folder stays in your own space, sealed under your keys, and what you do
+  to your own photo is done to yours.
 - **Stopping.** The owner removes a member (`DELETE /api/space/members/:id`) and that share
   token stops working at once; a member can also leave (`DELETE /api/space/membership`).
   Deleting an account leaves the libraries its reachable spaces joined, and wiping a space
@@ -408,7 +676,8 @@ token limited to that album and **the album's own key**, never the space's recor
   `sealed_for_album`. The owner's device (or a library member who may edit) opens it with the
   album key, seals it again under the records key and saves it, which clears the mark, so
   it stays readable after the album stops being shared. Stopping sharing and deleting the
-  album wait for that first. Its storage counts toward the account that uploaded it.
+  album wait for that first. Its storage counts toward the account that uploaded it, and
+  goes back to it when the photo is deleted ([above](#who-gets-storage-back)).
 - **Taking a photo out.** When an album member takes a photo out, the server unlists it at
   once and keeps the album and photo ids in `album_removed`. The owner's device sees them in
   `GET /albums` (`removed`), takes the album out of the photo's own sealed metadata (which
@@ -420,7 +689,10 @@ token limited to that album and **the album's own key**, never the space's recor
   revokes everyone it was shared with. Opening the album's Share dialog to invite someone
   lists anything that was missed.
 - **Stopping.** Removing someone revokes their token. **Stop sharing with everyone** also
-  deletes the album's copies and drops its key, so sharing it again uses a new key.
+  deletes the album's copies and drops its key from the album's sealed record, so sharing it
+  again makes a new key. That holds as long as the server keeps the record as written: a
+  compromised server that puts back the record from before could bring the old key back
+  into use (see the trade-offs below).
 - **On the other side.** The grant is kept as a `joined` record like a library, sealed
   under the joiner's owner-only key in the space they joined from. The album and its
   photos appear under Albums → Shared with me and stay out of the timeline.
@@ -464,7 +736,11 @@ the same View only or Add and edit.
   device (or a library member who can edit) checks each change against the folder as it
   is (it must stay inside the shared folder, a new folder's id must be new, a folder can't
   go inside itself, and the shared folder itself can't be renamed, moved or deleted), makes
-  it in its own records, and tells the server to forget it. Folder changes are made before
+  it in its own records, and tells the server to forget it. "New" is checked on the device,
+  not taken from the server's answer: a new folder whose id is already in use in the space
+  (an album or folder row, a photo, or an album a photo is filed in) is dropped, so neither a
+  member nor the server can file one of the owner's other folders or albums, or a change
+  played again, into the shared folder. Folder changes are made before
   files open, so a file put in a new folder finds it. A change that no longer makes sense,
   or doesn't open, is dropped; one that fails for a passing reason waits, with those after
   it. Deleting goes to the owner's Recently deleted, with the time the member deleted it,
@@ -562,13 +838,22 @@ This matters for one attack the pin can't stop on its own. The pin lives in the 
 sealed record, on the server. A compromised server that kept an old copy of that record (from
 before the pin) and showed it again, while claiming the inviter's key was never revealed,
 could get a device to reveal a second time, to a joiner key chosen _after_ learning the
-inviter's key from the first reveal. A browser that keeps nothing on the device can't tell an
-old copy from the current one. What the server would then need is a joiner key whose words
-match the joiner's: about 2^44 tries. With a plain hash that is cheap enough to do within
-the 7 days. With the words behind Argon2id it is about 2^44 runs at 64 MiB each: at roughly
-0.2 s per run that is around 10^5 CPU-years, and memory-hard, so far beyond an invite's
-lifetime. So even with a rollback, the server's chance of matching words stays at a guess,
-about 2^-44 per reveal it gets.
+inviter's key from the first reveal. What the server would then need is a joiner key whose
+words match the joiner's: about 2^44 tries. With a plain hash that is cheap enough to do
+within the 7 days. With the words behind Argon2id it is about 2^44 runs at 64 MiB each: at
+roughly 0.2 s per run that is around 10^5 CPU-years (and still hundreds to thousands of
+GPU-years), and memory-hard, so far beyond an invite's lifetime.
+
+Timing such a rollback for _after_ the two people compared the right words, and before the
+inviter taps "They match, share", would need no matching words at all: only that nobody
+reads the new ones. So each device keeps, in memory for as long as the space stays open, the
+joiner key each invite showed there (`SeenJoiners` in `packages/core/src/sharing-pass.ts`),
+and that key wins over the record: a record that lost it gets it back, and a record or an
+invite showing another key ends the invite ("This invite couldn't be verified") instead of
+showing new words. Confirming shares only with the key behind the words on screen
+(`shownJoiner`). A device that never showed the words (another device, or the same one after
+a reload) can't tell an old copy from the current one; there the request shows the new words,
+and the server's chance of making them match stays at a guess, about 2^-44 per reveal it gets.
 
 Every sealed message starts with a purpose label (`hello`, `intro` or `grant`), so one
 can't be replayed as another. Each side's steps need its own secret: the code or link token
@@ -589,21 +874,28 @@ than minutes. A live server can still link the sessions on both sides, as it cou
 
 ### Trade-offs we accepted
 
-### Trade-offs we accepted
-
 - **Stopping sharing is enforced by the server, not by new keys.** A removed member still
   knows the records key (or album key) and the per-photo keys of photos it saw, and could
   decrypt any ciphertext it got hold of later. The server refuses its token from the moment it's
   removed, but a compromised server could still hand it new ciphertext. Rotating the space
-  key on removal would close that and is left for later.
+  key on removal would close that and is left for later. A compromised server could also put
+  back an album's sealed record from before **Stop sharing with everyone**, which brings its
+  dropped key back: photos added to the album afterwards would be sealed under it, and
+  sharing the album again would hand out the same key, so people removed earlier could read
+  them. Putting back a photo's record the same way can list it again in an album or folder it
+  was taken out of. Noticing either needs something the server can't roll back, such as a
+  record kept on each device, and is left for later.
 - **A member can delete photos for everyone**, like the owner. Sharing is for people you
   trust.
 - **The safety phrase is only as good as the comparison.** If nobody checks the words, a
   compromised server could put itself in the middle of that invite.
-- **A rollback can still get a second reveal.** A server that replays the inviter's record
-  from before the pin can get its key revealed again, to a joiner key it chooses. Matching
-  words would then cost about 2^44 Argon2id evaluations (see above), which is out of reach,
-  so this needs an actively malicious server and still comes down to a guess.
+- **A rollback can still get a second reveal where the words weren't shown.** A server that
+  replays the inviter's record from before the pin can get its key revealed again, to a
+  joiner key it chooses. On the device that showed the words, that ends the invite. On
+  another device, or the same one after a reload, the request shows new words: making them
+  match would cost about 2^44 Argon2id evaluations (see above), so this needs an actively
+  malicious server and an inviter who taps "They match, share" without reading the words
+  shown there.
 - **The inviter's name goes to whoever accepts first.** It is sealed to the key that
   accepted, before the words are checked, so someone else holding the link (or a server in
   the middle) learns the inviter's display name, which the server stores in plain text
@@ -726,7 +1018,15 @@ so photos can later be found by describing them. The server stores only cipherte
   again; until then a decrypted photo already on its screen stays there.
 - Any keyring change (a password, the recovery key, or setting up a private space) signs
   out every other device. It has to be every change: the server can't tell which slot
-  changed, and treating them differently would tell it.
+  changed, and treating them differently would tell it. Other tabs in the same browser
+  share the session, so they stay signed in; after a move of the main library they lock on
+  their next library request, which the old id answers with a `410`.
+- Nothing is answered over plain http outside local development (`apps/api/src/https.ts`):
+  the API refuses it (403), so a login key or session cookie never crosses the network in
+  the clear and no session cookie is set without `Secure`, and app pages that reach the
+  Worker are redirected to https. Static files are served before the Worker runs, so the
+  zone's **Always Use HTTPS** setting must be on as well ([deployment.md](deployment.md)).
+  Production has no `workers.dev` address (`workers_dev: false`), only its custom domain.
 - Every write must be `Content-Type: application/json` (or `application/octet-stream` for
   encrypted files), which a cross-site form can't send without a CORS preflight the API
   never answers. This backs up `SameSite=Strict`; storage requests also carry a custom
@@ -736,10 +1036,12 @@ so photos can later be found by describing them. The server stores only cipherte
   each other, and may not change the salt or KDF settings.
 - Failed logins (and failed proofs) are limited to 10 per email from one internet address
   per 15 minutes, and 200 per email from all addresses together, counted for unknown emails
-  too. Guessing from one address can't lock anyone else out, and a lockout needs 20
-  addresses. Each attempt is counted, in one statement, before its key is checked (a right
-  key then clears the counts), so parallel requests can't get more guesses than that. The
-  address is stored only as a SHA-256, and every count is deleted once its window passes.
+  too. An IPv6 address counts by its first 64 bits, since one connection is given a whole
+  /64. Only attempts an address's own limit lets through count towards the 200, so guessing
+  from one address can't lock anyone else out, and a lockout needs 20 addresses (or /64s).
+  Each attempt is counted, in one transaction, before its key is checked (a right key then
+  clears the counts), so parallel requests can't get more guesses than that. The address is
+  stored only as a SHA-256, and every count is deleted once its window passes.
 - The Worker keeps no per-request logs or traces (`observability` in
   `apps/api/wrangler.jsonc`), only its own error lines. Request logs would keep every
   request's path, headers and client details at Cloudflare, which could link the private
@@ -747,10 +1049,11 @@ so photos can later be found by describing them. The server stores only cipherte
 - **Email is confirmed, and is only a way to reach the owner** ([email.md](email.md)). New
   accounts confirm theirs at sign-up: the code is swapped for a one-use ticket (256 bits,
   kept only as an HMAC, valid an hour) that the sign-up must carry, and sign-up codes are
-  also limited to 20 an hour from one internet address. It
+  also limited to 20 an hour from one internet address (an IPv6 one by its /64). It
   never resets a password or unlocks anything. Codes are stored only as HMACs keyed with a
   Worker secret, bound to the address, limited to 5 tries (counted before each check) and
-  10 minutes, with one send a minute and 5 an hour per account. Until an account confirms,
+  10 minutes, with one send a minute and 5 an hour per account, and 5 an hour to any one
+  new address across all accounts. Until an account confirms,
   the server refuses everything but reading the account, confirming and signing out (a
   phone's upload-only backup carries on). Moving an unconfirmed account to another address
   needs the login key, and an address that already has an account gets a note instead of a
@@ -762,6 +1065,11 @@ so photos can later be found by describing them. The server stores only cipherte
   and there is no password-change email, since it would date a private space's setup.
 - Input is validated with zod at the API boundary (`apps/api/src/schemas.ts`), including
   exact key sizes and KDF bounds.
+- Each space's limits (people the library or one album is shared with, invites in
+  progress, joined libraries, albums, and changes waiting in a shared folder) are counted
+  in the same statement that adds the row, so requests sent at the same moment can't pass
+  them. The API tests check this with a database stand-in that answers each query on a
+  later tick, as D1 does over the network (`pace` in `apps/api/src/test/d1.ts`).
 - **The server decides who may do what.** Every space request is checked against what its
   token may do, looked up afresh each time (so a change to someone's access applies to their
   next request, whatever their screen still shows): the space's own token, a library member

@@ -8,11 +8,14 @@ import type { Env } from './env';
 import { mailSetup } from './mail';
 
 /** Whether this account must confirm its email before using anything else. */
-export function mustVerifyEmail(account: AccountRecord, env: Env): boolean {
+export function mustVerifyEmail(account: Pick<AccountRecord, 'emailVerified'>, env: Env): boolean {
   return !account.emailVerified && mailSetup(env) !== null;
 }
 
-export function toAccountResponse(account: AccountRecord, env: Env): AccountResponse {
+export function toAccountResponse(
+  account: Omit<AccountRecord, 'unmovedBytes'>,
+  env: Env,
+): AccountResponse {
   return {
     email: account.email,
     name: account.name,
@@ -47,6 +50,7 @@ export const messages = {
   emailTaken: 'An account with this email already exists. Log in instead.',
   conflict: 'Your account changed on another device. Reload and try again.',
   verifyEmail: 'Confirm your email to keep going.',
+  spaceMoved: 'Your password or recovery key changed. Unlock Arcafold again to keep going.',
   /**
    * The same words in every space and on every plan, with no price or plan name: the phone
    * apps show it too, and they never point to a purchase (docs/billing.md).
@@ -56,4 +60,6 @@ export const messages = {
   paymentsUnreachable: 'Payments can’t be reached right now. Try again in a few minutes.',
   planExists: 'You already have a plan. Change it from Plan and billing.',
   billingBusy: 'Your plan is already being set up. Try again in a moment.',
+  tooManyWrites: 'You’ve made a lot of changes today. Try again tomorrow.',
+  httpsOnly: 'Arcafold only works over a secure connection (https).',
 } as const;

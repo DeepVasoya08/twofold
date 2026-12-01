@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { copyName, copyNames, takenName, zipName } from './names';
+import { copyName, copyNames, takenName, viewerSaveName, zipName } from './names';
 
 /** An ISO time for a local date and time, as the browser would show it. */
 const local = (...parts: [number, number, number, number, number, number]) =>
@@ -14,6 +14,13 @@ describe('takenName', () => {
 
   it('falls back for a date that doesn’t parse', () => {
     expect(takenName('someday')).toBe('Photo');
+  });
+});
+
+describe('viewerSaveName', () => {
+  it('names a photo by when it was taken, with no dot for the browser to take as its type', () => {
+    expect(viewerSaveName(local(2026, 10, 19, 14, 32, 5))).toBe('2026-10-19 14-32-05');
+    expect(viewerSaveName('someday')).toBe('Photo');
   });
 });
 
@@ -69,6 +76,17 @@ describe('copyName', () => {
     expect(copyName({ takenAt: 'x', type: 'application/pdf', name: 'Lease.pdf' })).toBe(
       'Lease.pdf',
     );
+  });
+
+  it('never names a copy with a folder in it, whatever the record says', () => {
+    for (const name of ['../../x.txt', '/sdcard/x.txt', '..\\x.txt', '..', 'a/..']) {
+      const copy = copyName({ takenAt: 'x', type: 'text/plain', name });
+      expect(copy).not.toMatch(/[\\/]/);
+      expect(copy).not.toBe('..');
+    }
+    expect(copyNames([{ takenAt: 'x', type: 'text/plain', name: '../../x.txt' }])).toEqual([
+      'x.txt',
+    ]);
   });
 
   it('leaves telling same-named copies apart to the device', () => {

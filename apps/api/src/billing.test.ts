@@ -7,6 +7,7 @@ import type { BillingPayment, BillingStatus, SubscribeResponse } from '@arcafold
 
 import { GRACE_MS } from './billing-db';
 import type { Env } from './env';
+import { createTestCounters } from './test/counters';
 import { createTestDb } from './test/d1';
 import { Client, makeKeyring, newLoginKey } from './test/fixtures';
 
@@ -113,6 +114,7 @@ beforeEach(async () => {
   env = {
     DB: test.db,
     BLOBS: {} as R2Bucket,
+    COUNTERS: createTestCounters().namespace,
     RAZORPAY_KEY_ID: KEY_ID,
     RAZORPAY_KEY_SECRET: KEY_SECRET,
     RAZORPAY_WEBHOOK_SECRET: WEBHOOK_SECRET,

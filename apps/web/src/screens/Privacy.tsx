@@ -48,14 +48,20 @@ export function Privacy() {
         <li>your photos and their previews;</li>
         <li>
           photo details such as when and where a photo was taken, favorites, and which albums a
-          photo is in;
+          photo is in (for an album or folder you share, we can see which encrypted photos are in
+          it, but not what they show);
         </li>
         <li>album names, your profile photo, and the records of who you share with;</li>
-        <li>whether you have a private space, and anything in it.</li>
+        <li>everything in a private space.</li>
       </ul>
       <p>
         Because we can’t read this content, we can’t search it, scan it, recover it for you, or hand
         it over in readable form to anyone.
+      </p>
+      <p>
+        A private space is stored like any other library, under random ids, and nothing we keep
+        labels it as private. Your account’s storage total does count every space you use, including
+        a private one.
       </p>
 
       <h2>What we collect and keep</h2>
@@ -85,7 +91,9 @@ export function Privacy() {
       <h3>Your encrypted files</h3>
       <p>
         We store the encrypted photos and previews you upload, under random names, along with their
-        sizes and when they were uploaded.
+        sizes and when they were uploaded. Each also gets a tag that only your access to that
+        library can make again, so that when someone else deletes a photo you added, its storage
+        comes back to you. The tag doesn’t say who you are.
       </p>
       <h3>Face grouping</h3>
       <p>
@@ -107,7 +115,9 @@ export function Privacy() {
       <p>
         To stop people guessing passwords, we count failed sign-in attempts for each email address
         together with a one-way hash of the internet (IP) address they came from. These counts are
-        deleted after 15 minutes.
+        deleted after 15 minutes. To stop any one account flooding the service or guessing invite
+        codes, we also count how much each account has added in the last day and its recent wrong
+        invite codes. We keep only the latest of each, and delete them with the account.
       </p>
       <h3>Invites</h3>
       <p>
@@ -148,9 +158,10 @@ export function Privacy() {
       <p>
         Each imported photo is encrypted on your device before it’s uploaded, so we store it but
         can’t read it, the same as photos you upload yourself. Google’s sign-in (access) token is
-        kept only in your device’s memory while the import runs. It is never sent to our servers,
-        never written to your browser’s storage, and is forgotten when the import ends or you close
-        the page.
+        kept only in your device’s memory while the import runs. It is never sent to our servers or
+        written to your browser’s storage by Arcafold. Google hands it over in a page address, which
+        your browser may keep in its history, so Arcafold revokes it at Google as soon as the import
+        ends, is cancelled or Arcafold locks.
       </p>
       <h3>Data retention and deletion</h3>
       <p>
