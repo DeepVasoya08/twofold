@@ -5,10 +5,13 @@ import type {
   BillingPayment,
   BillingStatus,
   PaidPlanId,
+  PaymentKind,
   PaymentStatus,
   PlanPeriod,
+  ScheduledPlan,
 } from '@arcafold/types';
 
+import type { CurrentPlan } from './plan-change';
 import type { RazorpayPayment, RazorpaySubscription, SubscriptionStatus } from './razorpay';
 
 /** Billing's tables (migration 0032, docs/billing.md). All belong to the account. */
@@ -34,6 +37,12 @@ export interface SubscriptionRecord {
   amount: number;
   status: SubscriptionStatus;
   createdAt: number;
+  /** For a plan change: when its first full charge is (ms); null if it charged at once. */
+  startsAt: number | null;
+  /** For an upgrade: what Checkout charges up front (paise); null otherwise. */
+  upfront: number | null;
+  /** The subscription it replaces, cancelled once this one is paid for or set up. */
+  replaces: string | null;
 }
 
 interface SubscriptionRow {
@@ -45,10 +54,13 @@ interface SubscriptionRow {
   amount: number;
   status: SubscriptionStatus;
   created_at: number;
+  starts_at: number | null;
+  upfront: number | null;
+  replaces: string | null;
 }
 
 const SUBSCRIPTION_COLUMNS =
-  'id, account_id, plan, period, provider_plan_id, amount, status, created_at';
+  'id, account_id, plan, period, provider_plan_id, amount, status, created_at, starts_at, upfront, replaces';
 
 function toSubscription(row: SubscriptionRow): SubscriptionRecord {
   return {
@@ -60,6 +72,9 @@ function toSubscription(row: SubscriptionRow): SubscriptionRecord {
     amount: row.amount,
     status: row.status,
     createdAt: row.created_at,
+    startsAt: row.starts_at,
+    upfront: row.upfront,
+    replaces: row.replaces,
   };
 }
 
@@ -133,8 +148,9 @@ export async function insertSubscription(
   await db
     .prepare(
       `INSERT INTO billing_subscriptions
-         (id, account_id, plan, period, provider_plan_id, amount, status, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         (id, account_id, plan, period, provider_plan_id, amount, status, created_at, updated_at,
+          starts_at, upfront, replaces)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .bind(
       record.id,
@@ -146,24 +162,33 @@ export async function insertSubscription(
       record.status,
       record.createdAt,
       now,
+      record.startsAt,
+      record.upfront,
+      record.replaces,
     )
     .run();
 }
 
-/** Whether the account has a plan that is paid for or in grace at `now`. */
-export async function hasPaidPlan(
+/**
+ * Turns on an upgrade once its up-front charge is confirmed paid: the bigger plan counts from
+ * now until its first full charge (`startsAt`), which then extends it as usual.
+ */
+export async function grantUpfront(
   db: D1Database,
-  accountId: string,
+  record: SubscriptionRecord,
   now: number,
-): Promise<boolean> {
-  const row = await db
+): Promise<void> {
+  if (!record.accountId || record.startsAt === null) return;
+  await db
     .prepare(
-      `SELECT 1 AS yes FROM billing
-        WHERE account_id = ? AND MAX(paid_until, COALESCE(grace_until, 0)) > ? LIMIT 1`,
+      `INSERT INTO billing
+         (source_id, account_id, plan, storage_bytes, paid_until, grace_until, updated_at)
+       VALUES (?1, ?2, ?3, ?4, ?5, NULL, ?6)
+       ON CONFLICT (source_id) DO UPDATE SET
+         paid_until = MAX(paid_until, excluded.paid_until), updated_at = excluded.updated_at`,
     )
-    .bind(accountId, now)
-    .first<{ yes: number }>();
-  return row !== null;
+    .bind(record.id, record.accountId, record.plan, PLAN_STORAGE[record.plan], record.startsAt, now)
+    .run();
 }
 
 /**
@@ -236,6 +261,7 @@ export async function recordPayment(
   db: D1Database,
   record: SubscriptionRecord,
   payment: RazorpayPayment,
+  kind: PaymentKind = 'plan',
 ): Promise<void> {
   const at = payment.created_at * 1000;
   const refunded = payment.amount_refunded ?? 0;
@@ -257,13 +283,14 @@ export async function recordPayment(
     payment.currency,
     status,
     at,
+    kind,
   ];
   const columns =
-    'id, account_id, subscription_id, plan, period, amount, refunded, currency, status, at';
+    'id, account_id, subscription_id, plan, period, amount, refunded, currency, status, at, kind';
   if (!paid) {
     await db
       .prepare(
-        `INSERT INTO billing_payments (${columns}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO billing_payments (${columns}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (id) DO NOTHING`,
       )
       .bind(...values)
@@ -283,7 +310,7 @@ export async function recordPayment(
     db
       .prepare(
         `INSERT INTO billing_payments (${columns}, invoice_number)
-           SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, printf('ARC-%d-%05d', ?, value)
+           SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, printf('ARC-%d-%05d', ?, value)
              FROM billing_counters WHERE name = ?
          ON CONFLICT (id) DO UPDATE SET
            refunded = MAX(billing_payments.refunded, excluded.refunded),
@@ -330,27 +357,81 @@ export async function markEventHandled(db: D1Database, id: string, now: number):
  * The plan that sets the account's limit: the largest still paid for or in grace (the same
  * rule as the limit in db.ts), with its subscription's state.
  */
-export async function billingStatus(
+export async function currentPlan(
   db: D1Database,
   accountId: string,
   now: number,
-): Promise<Omit<BillingStatus, 'available'>> {
+): Promise<(CurrentPlan & { graceUntil: number | null; status: SubscriptionStatus }) | null> {
   const row = await db
     .prepare(
-      `SELECT b.plan, b.paid_until, b.grace_until, s.period, s.status
+      `SELECT b.source_id, b.plan, b.paid_until, b.grace_until, s.period, s.status
          FROM billing b JOIN billing_subscriptions s ON s.id = b.source_id
         WHERE b.account_id = ? AND MAX(b.paid_until, COALESCE(b.grace_until, 0)) > ?
         ORDER BY b.storage_bytes DESC, b.paid_until DESC LIMIT 1`,
     )
     .bind(accountId, now)
     .first<{
+      source_id: string;
       plan: PaidPlanId;
       paid_until: number;
       grace_until: number | null;
       period: PlanPeriod;
       status: SubscriptionStatus;
     }>();
-  if (!row) {
+  if (!row) return null;
+  return {
+    sourceId: row.source_id,
+    plan: row.plan,
+    period: row.period,
+    paidUntil: row.paid_until,
+    graceUntil: row.grace_until,
+    status: row.status,
+    renews: row.status === 'active' || row.status === 'authenticated',
+  };
+}
+
+/**
+ * Subscriptions set up to start later with nothing paid yet: a switch to a smaller plan or
+ * period, or keeping a cancelled plan. An upgrade's subscription is not one of these: its
+ * up-front charge makes it the current plan at once.
+ */
+export async function scheduledSubscriptions(
+  db: D1Database,
+  accountId: string,
+  now: number,
+): Promise<SubscriptionRecord[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT ${SUBSCRIPTION_COLUMNS} FROM billing_subscriptions
+        WHERE account_id = ? AND starts_at > ? AND upfront IS NULL
+          AND status = 'authenticated'
+        ORDER BY created_at DESC`,
+    )
+    .bind(accountId, now)
+    .all<SubscriptionRow>();
+  return results.map(toSubscription);
+}
+
+export async function billingStatus(
+  db: D1Database,
+  accountId: string,
+  now: number,
+): Promise<Omit<BillingStatus, 'available'>> {
+  const [current, scheduled, anyPayment] = await Promise.all([
+    currentPlan(db, accountId, now),
+    scheduledSubscriptions(db, accountId, now),
+    db
+      .prepare('SELECT 1 AS yes FROM billing_payments WHERE account_id = ? LIMIT 1')
+      .bind(accountId)
+      .first<{ yes: number }>(),
+  ]);
+  const next = scheduled[0];
+  const scheduledPlan: ScheduledPlan | null =
+    next?.startsAt != null
+      ? { plan: next.plan, period: next.period, startsAt: next.startsAt }
+      : null;
+  const hasPayments = anyPayment !== null;
+  if (!current) {
     return {
       plan: 'free',
       period: null,
@@ -358,15 +439,19 @@ export async function billingStatus(
       graceUntil: null,
       renews: false,
       paymentFailed: false,
+      scheduled: scheduledPlan,
+      hasPayments,
     };
   }
   return {
-    plan: row.plan,
-    period: row.period,
-    paidUntil: row.paid_until,
-    graceUntil: row.grace_until,
-    renews: row.status === 'active' || row.status === 'authenticated',
-    paymentFailed: row.status === 'pending' || row.status === 'halted',
+    plan: current.plan,
+    period: current.period,
+    paidUntil: current.paidUntil,
+    graceUntil: current.graceUntil,
+    renews: current.renews,
+    paymentFailed: current.status === 'pending' || current.status === 'halted',
+    scheduled: scheduledPlan,
+    hasPayments,
   };
 }
 
@@ -374,7 +459,7 @@ export async function billingStatus(
 export async function listPayments(db: D1Database, accountId: string): Promise<BillingPayment[]> {
   const { results } = await db
     .prepare(
-      `SELECT id, at, plan, period, amount, refunded, currency, status, invoice_number
+      `SELECT id, at, plan, period, amount, refunded, currency, status, kind, invoice_number
          FROM billing_payments WHERE account_id = ? ORDER BY at DESC, id LIMIT 500`,
     )
     .bind(accountId)
@@ -387,6 +472,7 @@ export async function listPayments(db: D1Database, accountId: string): Promise<B
       refunded: number;
       currency: string;
       status: PaymentStatus;
+      kind: PaymentKind;
       invoice_number: string | null;
     }>();
   return results.map((row) => ({
@@ -398,6 +484,7 @@ export async function listPayments(db: D1Database, accountId: string): Promise<B
     refunded: row.refunded,
     currency: row.currency,
     status: row.status,
+    kind: row.kind,
     invoiceNumber: row.invoice_number,
   }));
 }

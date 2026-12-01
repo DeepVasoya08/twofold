@@ -3,7 +3,13 @@ import type { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { PLAN_PRICES_INR, PLAN_STORAGE, STORAGE_SIZES } from '@arcafold/types';
-import type { BillingPayment, BillingStatus, SubscribeResponse } from '@arcafold/types';
+import type {
+  BillingPayment,
+  BillingStatus,
+  ConfirmResponse,
+  PlanChange,
+  SubscribeResponse,
+} from '@arcafold/types';
 
 import { GRACE_MS } from './billing-db';
 import type { Env } from './env';
@@ -41,8 +47,18 @@ class FakeRazorpay {
   /** Every request body sent to Razorpay, to check nothing about the account leaks. */
   bodies: string[] = [];
   calls: string[] = [];
+  /** Each subscription's create request, by id. */
+  created = new Map<string, Record<string, unknown>>();
+  /** Payments against each subscription's invoices (an upgrade's up-front charge). */
+  invoicePayments = new Map<string, PaymentFields[]>();
   down = false;
   private next = 1;
+
+  lastBody(id: string): Record<string, unknown> {
+    const body = this.created.get(id);
+    if (!body) throw new Error(`no ${id}`);
+    return body;
+  }
 
   handle = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const url = new URL(input instanceof Request ? input.url : String(input));
@@ -68,7 +84,33 @@ class FakeRazorpay {
         notes,
       };
       this.subscriptions.set(sub.id, sub);
+      this.created.set(sub.id, JSON.parse(body) as Record<string, unknown>);
       return json(sub);
+    }
+    if (method === 'GET' && url.pathname === '/v1/invoices') {
+      const id = url.searchParams.get('subscription_id') ?? '';
+      const items = (this.invoicePayments.get(id) ?? []).map((p) => ({
+        status: 'paid',
+        payment_id: p.id,
+      }));
+      return json({ items });
+    }
+    const pay = /^\/v1\/payments\/(pay_\w+)$/.exec(url.pathname);
+    if (method === 'GET' && pay) {
+      for (const list of this.invoicePayments.values()) {
+        const p = list.find((item) => item.id === pay[1]);
+        if (p) {
+          return json({
+            id: p.id,
+            amount: p.amount ?? 0,
+            amount_refunded: p.refunded ?? 0,
+            currency: p.currency ?? 'INR',
+            status: p.status ?? 'captured',
+            created_at: Math.floor((p.at ?? Date.now()) / 1000),
+          });
+        }
+      }
+      return json({ error: {} }, 400);
     }
     const match = /^\/v1\/subscriptions\/(sub_\w+)(\/cancel)?$/.exec(url.pathname);
     const sub = match?.[1] ? this.subscriptions.get(match[1]) : undefined;
@@ -85,6 +127,21 @@ class FakeRazorpay {
     sub.paid_count += 1;
     sub.current_end = Math.floor(periodEnd / 1000);
     sub.payment_method = 'upi';
+  }
+
+  /**
+   * What happens at Razorpay when the buyer finishes Checkout for a subscription that starts
+   * later: the mandate is set up, and an upgrade's add-on is charged with it.
+   */
+  authenticate(id: string, upfront?: Partial<PaymentFields>) {
+    const sub = this.get(id);
+    sub.status = 'authenticated';
+    sub.payment_method = 'upi';
+    const addons = this.lastBody(id).addons as { item: { amount: number } }[] | undefined;
+    const amount = addons?.[0]?.item.amount;
+    if (amount !== undefined) {
+      this.invoicePayments.set(id, [{ id: `pay_Up${id.slice(4)}`, amount, ...upfront }]);
+    }
   }
 
   get(id: string): FakeSubscription {
@@ -496,14 +553,14 @@ describe('cancelling', () => {
     expect((await status()).plan).toBe('plus');
   });
 
-  it('lets a new plan be bought once the cancelled one has ended, never twice at once', async () => {
+  it('lets a new plan start at once when the cancelled one has ended', async () => {
     const id = await subscribed();
     razorpay.charge(id, Date.now() + 30 * DAY);
     await notify('subscription.activated', id);
     await client.request('POST', '/account/billing/cancel', {});
-    expect((await subscribe('pro')).status).toBe(409);
     sqlite.prepare('UPDATE billing SET paid_until = ?').run(Date.now() - 1);
-    expect((await subscribe('pro')).status).toBe(201);
+    const pro = await subscribed('pro');
+    expect(razorpay.lastBody(pro)).not.toHaveProperty('start_at');
   });
 });
 
@@ -576,5 +633,216 @@ describe('deleting the account', () => {
     const res = await client.request('DELETE', '/account', { loginKey: toBase64Url(keys[0]) });
     expect(res.status).toBe(502);
     expect(sqlite.prepare('SELECT COUNT(*) AS n FROM accounts').get()).toEqual({ n: 1 });
+  });
+});
+
+describe('changing plans', () => {
+  /** A plan bought, paid and active, with `daysLeft` of paid time left. */
+  async function onPlan(plan = 'plus', period = 'monthly', daysLeft = 15): Promise<string> {
+    const id = await subscribed(plan, period);
+    razorpay.charge(id, Date.now() + daysLeft * DAY);
+    await notify('subscription.activated', id);
+    return id;
+  }
+
+  async function change(plan: string, period = 'monthly'): Promise<Response> {
+    return client.request('GET', `/account/billing/change?plan=${plan}&period=${period}`);
+  }
+
+  async function confirm(subscriptionId: string): Promise<ConfirmResponse> {
+    const res = await client.request('POST', '/account/billing/confirm', { subscriptionId });
+    expect(res.status).toBe(200);
+    return res.json<ConfirmResponse>();
+  }
+
+  it('quotes a first plan as starting at once at its full price', async () => {
+    const res = await change('pro');
+    expect(await res.json<PlanChange>()).toEqual({
+      kind: 'new',
+      plan: 'pro',
+      period: 'monthly',
+      startsAt: null,
+      upfront: null,
+      price: PLAN_PRICES_INR.pro.monthly,
+    });
+  });
+
+  it('upgrades at once for the difference, and only once the difference is paid', async () => {
+    const plus = await onPlan('plus', 'monthly', 15);
+    const paidUntil = (await status()).paidUntil ?? 0;
+    const quote = await (await change('pro')).json<PlanChange>();
+    expect(quote).toMatchObject({ kind: 'upgrade', startsAt: paidUntil });
+    // Pro for the rest of the period, less what's left of Plus: well under Pro's full price.
+    expect(quote.upfront).toBeGreaterThan(10_000);
+    expect(quote.upfront).toBeLessThan(PLAN_PRICES_INR.pro.monthly / 2);
+
+    const pro = await subscribed('pro');
+    expect(razorpay.lastBody(pro)).toMatchObject({
+      start_at: Math.floor(paidUntil / 1000),
+      addons: [{ item: { amount: quote.upfront, currency: 'INR' } }],
+    });
+    // Checkout still open: nothing changes, and the old plan still renews.
+    expect((await confirm(pro)).confirmed).toBe(false);
+    expect(await status()).toMatchObject({ plan: 'plus', renews: true });
+    expect(razorpay.get(plus).status).toBe('active');
+
+    razorpay.authenticate(pro);
+    const after = await confirm(pro);
+    expect(after).toMatchObject({ confirmed: true, plan: 'pro', paidUntil, renews: true });
+    expect(await limit()).toBe(PLAN_STORAGE.pro);
+    expect(razorpay.get(plus).status).toBe('cancelled');
+    const history = await payments();
+    expect(history[0]).toMatchObject({ kind: 'upgrade', amount: quote.upfront, status: 'paid' });
+    expect(history[0]?.invoiceNumber).toMatch(/^ARC-\d{4}-\d{5}$/);
+
+    // Pro's first full charge, when Plus would have renewed, carries it on.
+    razorpay.charge(pro, paidUntil + 30 * DAY);
+    await notify('subscription.charged', pro, { id: 'pay_ProFirst', amount: 44_900 });
+    expect(await status()).toMatchObject({
+      plan: 'pro',
+      paidUntil: Math.floor((paidUntil + 30 * DAY) / 1000) * 1000,
+    });
+  });
+
+  it('turns an upgrade on from Razorpay’s notification alone, if the tab was closed', async () => {
+    await onPlan();
+    const pro = await subscribed('pro');
+    razorpay.authenticate(pro);
+    await notify('subscription.authenticated', pro);
+    expect((await status()).plan).toBe('pro');
+  });
+
+  it('never turns an upgrade on without its up-front charge captured at the asked amount', async () => {
+    const plus = await onPlan();
+    const pro = await subscribed('pro');
+    razorpay.authenticate(pro, { amount: 100 });
+    expect((await confirm(pro)).plan).toBe('plus');
+    razorpay.authenticate(pro, { status: 'failed' });
+    expect((await confirm(pro)).plan).toBe('plus');
+    razorpay.invoicePayments.delete(pro);
+    expect((await confirm(pro)).plan).toBe('plus');
+    // And the plan being paid for is left to renew.
+    expect(razorpay.get(plus).status).toBe('active');
+    expect(await payments()).toHaveLength(0);
+  });
+
+  it('charges at least ₹1 on the last day, never a negative amount', async () => {
+    await onPlan('plus', 'monthly', 0.1);
+    sqlite.prepare("UPDATE billing_subscriptions SET status = 'cancelled'").run();
+    const quote = await (await change('pro')).json<PlanChange>();
+    expect(quote.upfront).toBeGreaterThanOrEqual(100);
+  });
+
+  it('switches to a smaller plan only when the paid time ends, with nothing charged now', async () => {
+    const pro = await onPlan('pro', 'monthly', 20);
+    const paidUntil = (await status()).paidUntil ?? 0;
+    expect(await (await change('plus')).json<PlanChange>()).toMatchObject({
+      kind: 'switch',
+      startsAt: paidUntil,
+      upfront: null,
+    });
+    const plus = await subscribed('plus');
+    expect(razorpay.lastBody(plus)).not.toHaveProperty('addons');
+    razorpay.authenticate(plus);
+    // Razorpay's mandate check, refunded: not a payment of ours.
+    await notify('subscription.authenticated', plus, { id: 'pay_Token', amount: 500 });
+    expect(await status()).toMatchObject({
+      plan: 'pro',
+      paidUntil,
+      renews: false,
+      scheduled: { plan: 'plus', period: 'monthly', startsAt: paidUntil },
+    });
+    expect(await limit()).toBe(PLAN_STORAGE.pro);
+    expect(razorpay.get(pro).status).toBe('cancelled');
+    expect(await payments()).toEqual([]);
+
+    razorpay.charge(plus, paidUntil + 30 * DAY);
+    await notify('subscription.charged', plus, { id: 'pay_PlusFirst' });
+    sqlite
+      .prepare('UPDATE billing SET paid_until = ? WHERE source_id = ?')
+      .run(Date.now() - 1, pro);
+    expect(await status()).toMatchObject({ plan: 'plus', renews: true, scheduled: null });
+  });
+
+  it('keeps a cancelled plan going from when it ends, and can undo that', async () => {
+    const plus = await onPlan();
+    await client.request('POST', '/account/billing/cancel', {});
+    expect(await (await change('plus')).json<PlanChange>()).toMatchObject({ kind: 'resume' });
+    const again = await subscribed('plus');
+    razorpay.authenticate(again);
+    await confirm(again);
+    const paidUntil = (await status()).paidUntil;
+    expect((await status()).scheduled).toEqual({
+      plan: 'plus',
+      period: 'monthly',
+      startsAt: paidUntil,
+    });
+    expect(razorpay.get(plus).status).toBe('cancelled');
+
+    const undo = await client.request('POST', '/account/billing/scheduled/cancel', {});
+    expect(undo.status).toBe(200);
+    expect((await undo.json<BillingStatus>()).scheduled).toBeNull();
+    expect(razorpay.get(again).status).toBe('cancelled');
+    expect((await client.request('POST', '/account/billing/scheduled/cancel', {})).status).toBe(
+      409,
+    );
+  });
+
+  it('replaces a change set up for later with a new one', async () => {
+    await onPlan('pro', 'monthly', 20);
+    const plus = await subscribed('plus');
+    razorpay.authenticate(plus);
+    await confirm(plus);
+    const max = await subscribed('max');
+    expect(razorpay.get(plus).status).toBe('cancelled');
+    expect(razorpay.lastBody(max)).toHaveProperty('addons');
+  });
+
+  it('refuses the plan already renewing, and any change in the hour before a renewal', async () => {
+    await onPlan('plus', 'monthly', 15);
+    expect((await change('plus')).status).toBe(409);
+    expect((await subscribe('plus')).status).toBe(409);
+    sqlite.prepare('UPDATE billing SET paid_until = ?').run(Date.now() + 30 * 60 * 1000);
+    expect((await change('pro')).status).toBe(409);
+    expect((await subscribe('pro')).status).toBe(409);
+    expect((await subscribe('plus', 'yearly')).status).toBe(409);
+  });
+
+  it('starts a new plan at once after a failed renewal, then stops the failing one', async () => {
+    const plus = await onPlan('plus', 'monthly', 15);
+    sqlite.prepare('UPDATE billing SET paid_until = ?').run(Date.now() - DAY);
+    razorpay.get(plus).status = 'pending';
+    await notify('subscription.pending', plus);
+    expect((await status()).paymentFailed).toBe(true);
+    const pro = await subscribed('pro');
+    expect(razorpay.lastBody(pro)).not.toHaveProperty('start_at');
+    razorpay.charge(pro, Date.now() + 30 * DAY);
+    await confirm(pro);
+    expect((await status()).plan).toBe('pro');
+    expect(razorpay.get(plus).status).toBe('cancelled');
+  });
+
+  it('switches period on the same plan when the paid time ends', async () => {
+    await onPlan('plus', 'monthly', 15);
+    expect(await (await change('plus', 'yearly')).json<PlanChange>()).toMatchObject({
+      kind: 'switch',
+    });
+  });
+
+  it('refuses yearly Max and asks nothing of Razorpay for a quote', async () => {
+    expect((await change('max', 'yearly')).status).toBe(400);
+    expect((await change('free')).status).toBe(400);
+    expect(razorpay.calls).toEqual([]);
+  });
+
+  it('stops every subscription, including ones set up for later, when cancelling', async () => {
+    const pro = await onPlan('pro', 'monthly', 20);
+    const plus = await subscribed('plus');
+    razorpay.authenticate(plus);
+    await confirm(plus);
+    await client.request('POST', '/account/billing/cancel', {});
+    expect(razorpay.get(pro).status).toBe('cancelled');
+    expect(razorpay.get(plus).status).toBe('cancelled');
+    expect(await status()).toMatchObject({ plan: 'pro', scheduled: null, renews: false });
   });
 });

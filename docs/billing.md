@@ -52,13 +52,15 @@ notifications, or from a subscription the server fetches from Razorpay itself.
 
 Account routes (session needed, never space routes, so they answer the same in every space):
 
-| Route                                 | What it does                                                                                                                                                                                                                                                                                                                                            |
-| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/account/billing`            | `BillingStatus`: plan, period, paid until, grace until, whether it renews, whether a renewal failed, and whether Razorpay is set up.                                                                                                                                                                                                                    |
-| `GET /api/account/billing/payments`   | Payment history, newest first: paid, failed and refunded payments with our invoice numbers.                                                                                                                                                                                                                                                             |
-| `POST /api/account/billing/subscribe` | `{ plan, period }` → `{ subscriptionId, keyId }` for Razorpay Checkout. Refused (409) while a plan is paid for or a subscription is live. A repeat for the same plan within an hour gets the same unpaid subscription back; one for another plan cancels the unpaid ones first, so only one Checkout can be paid. A per-account lock stops two at once. |
-| `POST /api/account/billing/confirm`   | `{ subscriptionId }` after Checkout: the server fetches that subscription (the account's own only) from Razorpay and applies it, so the plan shows before the notification arrives.                                                                                                                                                                     |
-| `POST /api/account/billing/cancel`    | Cancels every live subscription at Razorpay at once, so nothing charges again. The time already paid for is kept, so the plan runs to the end of its period.                                                                                                                                                                                            |
+| Route                                        | What it does                                                                                                                                                                                                                                                                                                                                    |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/account/billing`                   | `BillingStatus`: plan, period, paid until, grace until, whether it renews, whether a renewal failed, a plan set up to start later (`scheduled`), whether there are any payments, and whether Razorpay is set up.                                                                                                                                |
+| `GET /api/account/billing/payments`          | Payment history, newest first: paid, failed and refunded payments with our invoice numbers.                                                                                                                                                                                                                                                     |
+| `GET /api/account/billing/change`            | `?plan=&period=` → `PlanChange`: what choosing that plan would do now (see Changing plans), shown before Checkout. 409 for the plan that already renews, or within an hour of a renewal.                                                                                                                                                        |
+| `POST /api/account/billing/subscribe`        | `{ plan, period }` → `{ subscriptionId, keyId }` for Razorpay Checkout: a first plan, or a change worked out again on the server. A repeat for the same plan within an hour gets the same unpaid subscription back; one for another plan cancels the unpaid ones first, so only one Checkout can be paid. A per-account lock stops two at once. |
+| `POST /api/account/billing/confirm`          | `{ subscriptionId }` after Checkout: the server fetches that subscription (the account's own only) from Razorpay and settles it, so the plan shows before the notification arrives. Answers the status plus `confirmed`.                                                                                                                        |
+| `POST /api/account/billing/scheduled/cancel` | Undoes a plan set up to start later: its subscription is cancelled before it ever charges.                                                                                                                                                                                                                                                      |     |
+| `POST /api/account/billing/cancel`           | Cancels every live subscription at Razorpay at once, so nothing charges again. The time already paid for is kept, so the plan runs to the end of its period.                                                                                                                                                                                    |
 
 `POST /api/billing/razorpay` takes Razorpay's notifications, with no session. In order:
 
@@ -67,9 +69,11 @@ Account routes (session needed, never space routes, so they answer the same in e
    before anything in the body is read. Bodies over 64 KB are refused.
 2. A notification whose `X-Razorpay-Event-Id` was already handled is answered with 200 and
    nothing else. Ids are kept for 30 days.
-3. For `subscription.*`, a payment in the notification is recorded for payment history. Then,
-   unless that payment's amount or currency isn't the subscription's price, the server
-   fetches the subscription from Razorpay and applies Razorpay's current state. The
+3. For `subscription.*`, a payment at the plan's price is recorded for payment history. The
+   server then fetches the subscription from Razorpay and settles it (below). A payment of
+   another amount or currency only counts while the subscription has charged nothing (an
+   upgrade's up-front charge, or Razorpay's refunded mandate check); after that it changes
+   nothing. The
    notification's own copy of the subscription is never used, so the order notifications
    arrive in doesn't matter.
 4. For `refund.*`, the payment's refunded amount is updated.
@@ -90,6 +94,46 @@ amounts are never logged.
 | others                   | Only our copy of the status changes.                                                                          |
 
 It only applies a subscription that is ours, on the Razorpay plan we created it with.
+
+`settle` (`apps/api/src/billing.ts`) then finishes a plan change, once Razorpay has the new
+subscription past Checkout:
+
+- For an upgrade, it fetches the payments on that subscription's invoices from Razorpay and
+  looks for one captured at exactly the up-front amount we asked for, made before the
+  subscription starts. Only then is it recorded (kind `upgrade`) and the bigger plan turned
+  on until `starts_at`. Its first full charge carries it on from there as usual.
+- The subscription it replaces is cancelled at Razorpay, so the old plan never charges again.
+  Its paid time is kept.
+
+### Changing plans
+
+Razorpay can't change the plan of a subscription paid with UPI AutoPay, so every change is a
+new subscription that replaces the current one (`billing_subscriptions.replaces`, migration
+0033). `planChange` (`apps/api/src/plan-change.ts`) decides what choosing a plan does:
+
+| Choosing                                        | What happens                                                                                                                                         |
+| ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Any plan, with no plan now                      | `new`: starts and charges at once.                                                                                                                   |
+| A bigger plan                                   | `upgrade`: starts at once. Checkout charges the difference for the rest of the period; it renews at its own price from when the old plan would have. |
+| A smaller plan, or the same plan's other period | `switch`: Checkout only sets up the mandate. It starts, and first charges, when the paid time ends. The old plan stops renewing.                     |
+| The same plan, cancelled                        | `resume`: like a switch, to the same plan.                                                                                                           |
+| Free                                            | Cancelling.                                                                                                                                          |
+
+- **The difference** is the new plan's price spread evenly over its period, for the time left,
+  less the old plan's price spread over its period, for the same time. It is worked out in
+  paise and rounded down, and never under ₹1 (Razorpay's smallest charge). A plan in grace
+  after a failed renewal has no time left, so there is nothing to credit: the new plan starts
+  at once at its full price, and the failing one is cancelled once it is paid.
+- **Within an hour of a renewal** no change is offered, so a change can't cross the old plan's
+  renewal charge. A plan that ends within the hour without renewing counts as no plan.
+- **One change at a time**: the subscribe lock covers changes, a new change cancels one set up
+  for later, and unpaid subscriptions are asked about (and applied if paid) before anything.
+- **Nothing changes until it's paid**: if Checkout isn't finished, or the up-front charge isn't
+  captured at the right amount, the old plan stays as it is and keeps renewing.
+- **Undo** (`scheduled/cancel`) cancels a plan set up for later. The current plan then ends
+  when its paid time does, and can be kept again from Plans.
+- Over the limit after a switch or cancel: nothing is deleted, and uploads pause until the
+  account is under the new plan's limit (the server's limit check). Plans says so before it.
 
 ### Payment history and invoice numbers
 
@@ -133,14 +177,17 @@ a webhook to `https://arcafold.com/api/billing/razorpay` with the `subscription.
 Everything about buying lives on the website. The phone apps never show a price, a plan to
 buy or a link to one (store rules); they only show the plan and storage used.
 
-- **Settings → Plan and billing** (`components/PlanSettings.tsx`) shows the plan, its price and
-  whether it renews, ends or had a failed payment, with **Get more storage** (or **Plans**)
-  while Razorpay is set up, **Cancel plan**, and the payment history. It reads the same in
-  both spaces.
+- **Settings → Storage** (`components/PlanRow.tsx`) shows the plan in one row under the usage
+  bar: its price and whether it renews, ends, switches or had a failed payment, with **Get
+  more storage** (or **Plans**) while Razorpay is set up. It reads the same in both spaces.
 - **Plans** (`/settings/plans`, `screens/Plans.tsx`) lists Free, Plus, Pro and Max, monthly or
-  yearly. Yearly Max says it is coming soon. With a paid plan, changing plan is not offered
-  yet: cancel, then buy once the plan ends.
-- **Invoices** open from payment history in a dialog with our invoice number, the account's
+  yearly. Yearly Max says it is coming soon. A banner says where the plan stands, with
+  **Cancel plan**, **Keep <plan>** or **Cancel the switch**. Each other plan has **Upgrade to**
+  or **Switch to**; a change first shows what it does and costs (the server's `PlanChange`),
+  and warns when the account stores more than the new plan allows.
+- **Payments** (`/payments`, `screens/Payments.tsx`) is its own page, in the sidebar once the
+  account has a payment (and linked from Plans, for phones): every payment, newest first.
+- **Invoices** open from Payments in a dialog with our invoice number, the account's
   name and email, the plan and the amount. **Print or save as PDF** uses the browser's print
   window, which prints the invoice alone. No PDF library is needed.
 
@@ -172,8 +219,9 @@ first deploy has created the Worker.
 
 ## Still to come
 
-Upgrades and downgrades (a new subscription, the old one cancelled, unused days refunded),
-yearly Max as a one-time payment, resuming a cancelled plan, a public Plans page for people
-who aren't signed in, the phone apps' plan display, billing emails, and the Terms and Privacy
-wording for payments. Refund and
-dispute rules aren't decided yet.
+Yearly Max as a one-time payment, a public Plans page for people who aren't signed in, the
+phone apps' plan display, billing emails, and the Terms and Privacy wording for payments.
+With the billing emails comes the over-limit rule decided on 2026-12-01: an account still over
+Free's limit 3 months after its paid plan ends gets warnings, then its newest uploads are
+deleted until it is under the limit. Until that ships, the app keeps saying nothing is
+deleted. Refund and dispute rules aren't decided yet.

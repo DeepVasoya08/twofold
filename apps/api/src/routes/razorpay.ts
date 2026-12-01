@@ -2,7 +2,7 @@ import { webhookSignatureMatches } from '@arcafold/crypto/webcrypto';
 import { Hono } from 'hono';
 import { z } from 'zod';
 
-import { applyChecked } from '../billing';
+import { settle } from '../billing';
 import {
   eventHandled,
   findSubscription,
@@ -75,11 +75,15 @@ razorpay.post('/', async (c) => {
         // Not one this server created (another environment sharing the Razorpay account).
         console.error('Billing: notification for an unknown subscription');
       } else {
-        const matches =
-          !payment || (payment.amount === record.amount && payment.currency === 'INR');
-        if (payment) await recordPayment(db, record, payment);
-        if (matches) {
-          await applyChecked(db, record, await fetchSubscription(setup, record.id), now);
+        // A regular charge is the plan's price. Anything else never pays for plan time: an
+        // upgrade's up-front charge is found and checked by settle(), and Razorpay's
+        // refunded mandate check comes before any charge. So another amount or currency is
+        // only looked at while nothing has been charged.
+        const regular = payment?.amount === record.amount && payment.currency === 'INR';
+        if (payment && regular) await recordPayment(db, record, payment);
+        const entity = await fetchSubscription(setup, record.id);
+        if (!payment || regular || (entity.paid_count ?? 0) === 0) {
+          await settle(db, setup, record, entity, now);
         } else {
           console.error('Billing: payment does not match the plan’s price; plan not changed');
         }

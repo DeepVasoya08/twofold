@@ -1,0 +1,54 @@
+.payments__empty {
+  margin: 0;
+  color: var(--text-2);
+}
+
+.payments__table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.payments__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.payments__table th,
+.payments__table td {
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.payments__table thead th {
+  border-top: 0;
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.payments__amount,
+.payments__action {
+  text-align: right;
+}
+
+.payments__table th.payments__amount {
+  text-align: right;
+}
+
+.payments__status {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.payments__status.is-failed {
+  color: var(--danger);
+}

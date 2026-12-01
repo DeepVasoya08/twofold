@@ -5,6 +5,7 @@ import type {
   BillingStatus,
   PaidPlanId,
   PaymentStatus,
+  PlanChange,
   PlanId,
   PlanPeriod,
 } from '@arcafold/types';
@@ -67,7 +68,13 @@ export function planStatusLine(status: BillingStatus): string {
     const until = formatDay(status.graceUntil ?? status.paidUntil);
     return `${storage} The last payment didn’t go through. Your plan keeps working until ${until} while Razorpay tries again.`;
   }
-  if (status.renews) return `${storage} Renews on ${formatDay(status.paidUntil)}.`;
+  const next = status.scheduled;
+  if (status.renews || (next?.plan === status.plan && next.period === status.period)) {
+    return `${storage} Renews on ${formatDay(status.paidUntil)}.`;
+  }
+  if (next) {
+    return `${storage} On ${formatDay(next.startsAt)} it switches to ${PLAN_NAMES[next.plan]}, ${priceLine(next.plan, next.period)}.`;
+  }
   return `${storage} Ends on ${formatDay(status.paidUntil)}, and won’t renew. Nothing is deleted when it ends.`;
 }
 
@@ -77,11 +84,76 @@ const PAYMENT_STATUS: Readonly<Record<PaymentStatus, string>> = {
   refunded: 'Refunded',
 };
 
+/** What a payment was for: "Plus, monthly", or "Upgrade to Pro" for an upgrade's charge. */
+export function paymentFor(payment: BillingPayment): string {
+  return payment.kind === 'upgrade'
+    ? `Upgrade to ${PLAN_NAMES[payment.plan]}`
+    : `${PLAN_NAMES[payment.plan]}, ${payment.period}`;
+}
+
 /** "Plus, monthly · Paid", "Pro, yearly · Refunded ₹100". */
 export function paymentLine(payment: BillingPayment): string {
-  const what = `${PLAN_NAMES[payment.plan]}, ${payment.period}`;
+  const what = paymentFor(payment);
   if (payment.status === 'paid' && payment.refunded > 0) {
     return `${what} · Paid, ${formatAmount(payment.refunded, payment.currency)} refunded`;
   }
   return `${what} · ${PAYMENT_STATUS[payment.status]}`;
+}
+
+/** "a month" or "a year". */
+function per(period: PlanPeriod): string {
+  return period === 'monthly' ? 'a month' : 'a year';
+}
+
+/**
+ * What choosing a plan will do, in a sentence or two, for the step before payment. The
+ * amounts are the server's (`PlanChange`), never worked out here.
+ */
+export function changeSummary(change: PlanChange, status: BillingStatus | null): string {
+  const name = PLAN_NAMES[change.plan];
+  const price = `${formatInr(change.price)} ${per(change.period)}`;
+  const current = status && status.plan !== 'free' ? PLAN_NAMES[status.plan] : null;
+  switch (change.kind) {
+    case 'new':
+      return `You pay ${formatInr(change.price)} now, then ${price} until you cancel.`;
+    case 'upgrade': {
+      const from = change.startsAt === null ? '' : ` on ${formatDay(change.startsAt)}`;
+      const upfront = formatInr(change.upfront ?? 0);
+      return `${name} starts now. You pay ${upfront} today: ${name} for the rest of this period, less the unused part of ${current ?? 'your plan'}. Then it renews at ${price}${from}.`;
+    }
+    case 'switch': {
+      const until = change.startsAt === null ? '' : ` until ${formatDay(change.startsAt)}`;
+      return `Nothing to pay now. You keep ${current ?? 'your plan'}${until}, then ${name} starts at ${price}.`;
+    }
+    case 'resume': {
+      const on = change.startsAt === null ? '' : ` on ${formatDay(change.startsAt)}`;
+      return `Nothing to pay now. ${name} carries on and renews${on} at ${price}.`;
+    }
+  }
+}
+
+/** The button that picks a plan, given the one the account has. */
+export function chooseLabel(
+  plan: PaidPlanId,
+  period: PlanPeriod,
+  status: BillingStatus | null,
+): string {
+  const name = PLAN_NAMES[plan];
+  if (!status || status.plan === 'free') return `Choose ${name}`;
+  if (PLAN_STORAGE[plan] > PLAN_STORAGE[status.plan]) return `Upgrade to ${name}`;
+  if (plan === status.plan) return `Switch to ${period}`;
+  return `Switch to ${name}`;
+}
+
+/** Whether the account stores more than `plan` allows, so uploads would pause on it. */
+export function overLimitOn(plan: PlanId, used: number): boolean {
+  return used > PLAN_STORAGE[plan];
+}
+
+/** "Paid", "Failed", "Refunded" or "Paid, ₹100 refunded". */
+export function paymentStatusText(payment: BillingPayment): string {
+  if (payment.status === 'paid' && payment.refunded > 0) {
+    return `Paid, ${formatAmount(payment.refunded, payment.currency)} refunded`;
+  }
+  return PAYMENT_STATUS[payment.status];
 }

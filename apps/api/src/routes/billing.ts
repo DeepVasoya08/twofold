@@ -2,20 +2,29 @@ import { Hono } from 'hono';
 import type { Context } from 'hono';
 
 import { PLAN_PRICES_INR, isSubscribable } from '@arcafold/types';
-import type { BillingStatus, SubscribeResponse } from '@arcafold/types';
+import type {
+  BillingStatus,
+  ConfirmResponse,
+  PlanChange,
+  SubscribeResponse,
+} from '@arcafold/types';
 
-import { applyChecked, cancelLive, isLive } from '../billing';
+import { applyChecked, cancelLive, isLive, settle } from '../billing';
 import {
   accountSubscriptions,
   billingStatus,
+  currentPlan,
   customerRef,
   findSubscription,
-  hasPaidPlan,
   insertSubscription,
   listPayments,
   lockSubscribe,
+  scheduledSubscriptions,
   unlockSubscribe,
 } from '../billing-db';
+import type { SubscriptionRecord } from '../billing-db';
+import { planChange } from '../plan-change';
+import type { ChangeRefusal } from '../plan-change';
 import {
   RazorpayError,
   cancelSubscription,
@@ -24,7 +33,12 @@ import {
   razorpaySetup,
 } from '../razorpay';
 import { messages, readBody } from '../respond';
-import { confirmSubscriptionSchema, emptySchema, subscribeSchema } from '../schemas';
+import {
+  confirmSubscriptionSchema,
+  emptySchema,
+  planChangeQuerySchema,
+  subscribeSchema,
+} from '../schemas';
 import type { AppEnv } from '../session';
 
 /**
@@ -58,9 +72,32 @@ billing.get('/payments', async (c) =>
 );
 
 /**
- * Starts a subscription for Razorpay Checkout. One at a time per account: a repeat for the
- * same plan gets the same unpaid subscription back, and starting a different one first
- * cancels the unpaid ones, so only one Checkout can ever be paid.
+ * What choosing a plan would do now (see plan-change.ts), for the browser to show before it
+ * opens Checkout. Worked out again on subscribe, so this only informs.
+ */
+billing.get('/change', async (c) => {
+  if (!razorpaySetup(c.env)) return c.json({ error: messages.plansUnavailable }, 503);
+  const query = planChangeQuerySchema.safeParse(c.req.query());
+  if (!query.success || !isSubscribable(query.data.plan, query.data.period)) {
+    return c.json({ error: messages.badRequest }, 400);
+  }
+  const now = Date.now();
+  const current = await currentPlan(c.env.DB, c.get('account').id, now);
+  const change = planChange(current, query.data.plan, query.data.period, now);
+  if (typeof change === 'string') return refuseChange(c, change);
+  return c.json<PlanChange>(change);
+});
+
+function refuseChange(c: Context<AppEnv>, refusal: ChangeRefusal): Response {
+  return c.json({ error: refusal === 'same' ? messages.planSame : messages.planRenewing }, 409);
+}
+
+/**
+ * Starts a subscription for Razorpay Checkout: a first plan, or a change to the current one
+ * (an upgrade, a switch, or keeping a cancelled plan). One at a time per account. Unpaid
+ * subscriptions are asked about first: one paid since in another tab is applied, a fresh
+ * one for the same first plan is handed back, and the rest are cancelled, so only one
+ * Checkout can ever be paid. A change also replaces any change already set up for later.
  */
 billing.post('/subscribe', async (c) => {
   const setup = razorpaySetup(c.env);
@@ -79,20 +116,35 @@ billing.post('/subscribe', async (c) => {
     return c.json({ error: messages.billingBusy }, 409);
   }
   try {
-    if (await hasPaidPlan(db, accountId, now)) return c.json({ error: messages.planExists }, 409);
-    const records = await accountSubscriptions(db, accountId);
-    if (records.some(isLive)) return c.json({ error: messages.planExists }, 409);
-    // An unpaid subscription may have been paid since; ask Razorpay before reusing or
-    // cancelling it.
-    let reuse: string | null = null;
-    for (const record of records.filter((r) => r.status === 'created')) {
+    // An unpaid subscription may have been paid since; ask Razorpay before anything else.
+    const unpaid = (await accountSubscriptions(db, accountId)).filter(
+      (record) => record.status === 'created',
+    );
+    const stillUnpaid: SubscriptionRecord[] = [];
+    for (const record of unpaid) {
       const entity = await fetchSubscription(setup, record.id);
-      await applyChecked(db, record, entity, now);
-      if (entity.status !== 'created') {
-        if (entity.status === 'expired' || entity.status === 'cancelled') continue;
+      if (await settle(db, setup, record, entity, now)) {
         return c.json({ error: messages.planExists }, 409);
       }
+      if (entity.status === 'created') stillUnpaid.push(record);
+    }
+    const current = await currentPlan(db, accountId, now);
+    const change = planChange(current, body.plan, body.period, now);
+    if (typeof change === 'string') return refuseChange(c, change);
+    if (change.kind === 'new') {
+      // A live subscription with no paid time left (bought in another tab, not yet charged).
+      const live = (await accountSubscriptions(db, accountId)).filter(
+        (record) => isLive(record) && record.id !== current?.sourceId,
+      );
+      if (live.some((record) => record.startsAt === null)) {
+        return c.json({ error: messages.planExists }, 409);
+      }
+    }
+    let reuse: string | null = null;
+    for (const record of stillUnpaid) {
       const same =
+        change.kind === 'new' &&
+        record.startsAt === null &&
         record.plan === body.plan &&
         record.period === body.period &&
         record.providerPlanId === providerPlanId &&
@@ -106,7 +158,15 @@ billing.post('/subscribe', async (c) => {
     if (reuse !== null) {
       return c.json<SubscribeResponse>({ subscriptionId: reuse, keyId: setup.keyId });
     }
-    const entity = await createSubscription(setup, providerPlanId, body.period, ref);
+    // A change replaces one already set up for later (a switch, or keeping the plan).
+    if (change.kind !== 'new') {
+      for (const record of await scheduledSubscriptions(db, accountId, now)) {
+        await applyChecked(db, record, await cancelSubscription(setup, record.id), now);
+      }
+    }
+    const start =
+      change.startsAt === null ? null : { startsAt: change.startsAt, upfront: change.upfront };
+    const entity = await createSubscription(setup, providerPlanId, body.period, ref, start);
     if (entity.plan_id !== providerPlanId) throw new RazorpayError(null);
     await insertSubscription(
       db,
@@ -119,6 +179,9 @@ billing.post('/subscribe', async (c) => {
         amount: PLAN_PRICES_INR[body.plan][body.period],
         status: entity.status,
         createdAt: now,
+        startsAt: change.startsAt,
+        upfront: change.upfront,
+        replaces: current?.sourceId ?? null,
       },
       now,
     );
@@ -131,9 +194,8 @@ billing.post('/subscribe', async (c) => {
 });
 
 /**
- * Called after Checkout closes so the new plan shows at once. The server fetches the
- * subscription from Razorpay itself; the notification would set the same thing a moment
- * later.
+ * Called while Checkout is open elsewhere, so the new plan shows at once. The server fetches
+ * the subscription from Razorpay itself; the notification would do the same a moment later.
  */
 billing.post('/confirm', async (c) => {
   const setup = razorpaySetup(c.env);
@@ -144,8 +206,32 @@ billing.post('/confirm', async (c) => {
   if (record?.accountId !== c.get('account').id) {
     return c.json({ error: messages.badRequest }, 404);
   }
+  let confirmed: boolean;
   try {
-    await applyChecked(c.env.DB, record, await fetchSubscription(setup, record.id), Date.now());
+    const entity = await fetchSubscription(setup, record.id);
+    confirmed = await settle(c.env.DB, setup, record, entity, Date.now());
+  } catch (error) {
+    return unreachable(c, error);
+  }
+  return c.json<ConfirmResponse>({ ...(await statusOf(c)), confirmed });
+});
+
+/**
+ * Undoes a change set up for later (a switch, or keeping a cancelled plan): it never
+ * starts. The current plan is left as it is, running to the end of its paid time.
+ */
+billing.post('/scheduled/cancel', async (c) => {
+  const setup = razorpaySetup(c.env);
+  if (!setup) return c.json({ error: messages.plansUnavailable }, 503);
+  if (!(await readBody(c, emptySchema))) return c.json({ error: messages.badRequest }, 400);
+  const db = c.env.DB;
+  const now = Date.now();
+  const scheduled = await scheduledSubscriptions(db, c.get('account').id, now);
+  if (scheduled.length === 0) return c.json({ error: messages.noScheduledPlan }, 409);
+  try {
+    for (const record of scheduled) {
+      await applyChecked(db, record, await cancelSubscription(setup, record.id), now);
+    }
   } catch (error) {
     return unreachable(c, error);
   }
