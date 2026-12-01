@@ -155,7 +155,8 @@ The product's domain is `arcafold.com`. Moving to it, in order:
    address is off (`workers_dev: false` in `wrangler.jsonc`), so the custom domain is the
    only way in. In the zone's **SSL/TLS → Edge Certificates**, turn on **Always Use HTTPS**
    and **HSTS**: static pages are served before the Worker runs, so only that setting sends
-   a plain-http visit to https (the Worker itself refuses the API over http).
+   a plain-http visit to https (the Worker itself refuses the API over http). On the same
+   page, set **Minimum TLS Version** to TLS 1.2.
 3. Google Photos (step 6): add `https://arcafold.com` as an Authorized JavaScript origin and
    `https://arcafold.com/import/google/done` as a redirect URI, and set the home page and
    privacy policy links on the consent screen to the new domain. Keep the workers.dev
@@ -163,11 +164,13 @@ The product's domain is `arcafold.com`. Moving to it, in order:
 4. Search Console: add a **Domain** property for `arcafold.com` (DNS verification works now)
    and re-request Google's branding review.
 
-Leave Cloudflare's **Web Analytics** and **JavaScript Detections** (under Security → Bots)
-off for the zone. Both add a script to every page. The CSP blocks them, but if one ran it
-would report each page's address, album and photo ids included, which the Privacy page
-says Arcafold doesn't collect. `apps/web/src/headers.test.ts` keeps the CSP from letting
-them in.
+Leave Cloudflare's **Web Analytics** (Manage site → Disable), **Bot Fight Mode** and
+**JavaScript Detections** (Security → Settings → Bot traffic) off for the zone. Web
+Analytics and JavaScript Detections each add a script to every page, and Bot Fight Mode
+keeps JavaScript Detections on (it can also challenge the phone app's API calls). The CSP
+blocks both scripts, but if one ran it would report each page's address, album and photo
+ids included, which the Privacy page says Arcafold doesn't collect.
+`apps/web/src/headers.test.ts` keeps the CSP from letting them in.
 
 ### 6. Google Photos connection (optional)
 
