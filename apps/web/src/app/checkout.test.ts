@@ -18,23 +18,51 @@ describe('payUrl', () => {
 });
 
 describe('openPayTab', () => {
-  it('cuts the tab off from Arcafold, then sends it to the payment page at once', () => {
-    const steps: string[] = [];
+  function fakeTab() {
+    const element = () => ({ textContent: '', style: {} as Record<string, string> });
+    const children: { textContent: string }[] = [];
     const tab = {
-      set opener(value: null) {
-        steps.push(`opener=${String(value)}`);
-      },
-      location: {
-        set href(value: string) {
-          steps.push(`href=${value}`);
+      opener: {} as unknown,
+      location: { href: 'about:blank' },
+      document: {
+        title: '',
+        documentElement: { style: {} as Record<string, string> },
+        body: {
+          style: {} as Record<string, string>,
+          replaceChildren: (...nodes: { textContent: string }[]) => children.push(...nodes),
         },
+        createElement: element,
       },
     };
+    return { tab, children };
+  }
+
+  it('cuts the tab off and shows a waiting message, without leaving the blank page', () => {
+    const { tab, children } = fakeTab();
     const open = vi.fn(() => tab);
     vi.stubGlobal('window', { open });
     expect(openPayTab()).toBe(tab);
     expect(open).toHaveBeenCalledWith('', '_blank');
-    expect(steps).toEqual(['opener=null', `href=${PAY_ORIGIN}/checkout`]);
+    expect(tab.opener).toBeNull();
+    // Leaving now would cut this tab off from it (COOP), so the fragment could never follow.
+    expect(tab.location.href).toBe('about:blank');
+    expect(children.map((node) => node.textContent)).toEqual([
+      'Getting your payment ready…',
+      'This takes a few seconds.',
+    ]);
+    vi.unstubAllGlobals();
+  });
+
+  it('still returns the tab when its page can’t be written', () => {
+    const tab = {
+      opener: {} as unknown,
+      get document(): never {
+        throw new Error('blocked');
+      },
+    };
+    vi.stubGlobal('window', { open: () => tab });
+    expect(openPayTab()).toBe(tab);
+    expect(tab.opener).toBeNull();
     vi.unstubAllGlobals();
   });
 

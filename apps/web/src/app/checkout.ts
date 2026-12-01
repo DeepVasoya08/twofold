@@ -19,15 +19,40 @@ export function payUrl(subscriptionId: string, keyId: string, origin = PAY_ORIGI
 }
 
 /**
- * Opens the payment page straight away, while the click still allows a new tab. It says it's
- * getting ready until the subscription exists and `payUrl` is set as the tab's address (only
- * the fragment changes, so the page doesn't reload). The tab is cut off from this one before
- * it leaves this origin, so it can't reach back. Null if the browser blocked it.
+ * Opens a tab straight away, while the click still allows it, and shows a waiting message in
+ * it until the subscription exists and the caller sends it to `payUrl`. It stays on its blank
+ * page until then: both origins send `Cross-Origin-Opener-Policy: same-origin`, so once the
+ * tab reaches pay.arcafold.com this one can no longer move it. The tab can't reach back into
+ * this one. Null if the browser blocked it.
  */
-export function openPayTab(origin = PAY_ORIGIN): Window | null {
+export function openPayTab(): Window | null {
   const tab = window.open('', '_blank');
   if (!tab) return null;
   tab.opener = null;
-  tab.location.href = `${origin}/checkout`;
+  try {
+    showWaiting(tab.document);
+  } catch {
+    // Only the message is lost; the tab still goes to the payment page.
+  }
   return tab;
+}
+
+/** Fills the blank tab, styled through the DOM: the app's CSP allows no inline styles. */
+function showWaiting(doc: Document): void {
+  doc.title = 'Arcafold · Payment';
+  const root = doc.documentElement.style;
+  root.colorScheme = 'light dark';
+  root.fontFamily = 'system-ui, sans-serif';
+  const body = doc.body.style;
+  body.display = 'grid';
+  body.placeContent = 'center';
+  body.minHeight = '100vh';
+  body.margin = '0';
+  body.textAlign = 'center';
+  const heading = doc.createElement('h1');
+  heading.textContent = 'Getting your payment ready…';
+  heading.style.fontSize = '1.25rem';
+  const note = doc.createElement('p');
+  note.textContent = 'This takes a few seconds.';
+  doc.body.replaceChildren(heading, note);
 }
