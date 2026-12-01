@@ -6,6 +6,7 @@ import type { Device, MemberAccess } from '@arcafold/types';
 
 import { useAccount, useMe } from '../app/account';
 import { useAutoLock } from '../app/auto-lock';
+import { useBilling } from '../app/billing';
 import { useProfile } from '../app/profile';
 import { useRouter } from '../app/router';
 import { paths } from '../app/routes';
@@ -32,6 +33,7 @@ import { SearchSettings } from '../components/SearchSettings';
 import type { IconName } from '../components/Icon';
 import { ProfileDialog } from '../components/ProfileDialog';
 import { ChangeEmailDialog } from '../components/ChangeEmailDialog';
+import { PlanSettings } from '../components/PlanSettings';
 import { StorageMeter } from '../components/StorageMeter';
 import { api } from '@arcafold/core/api';
 import { onVisibleAgain } from '../lib/when-visible';
@@ -271,6 +273,7 @@ export function Settings() {
   const { space, state: vault } = useVault();
   const account = useAccount();
   const me = useMe();
+  const billing = useBilling();
   const profile = useProfile();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
@@ -511,8 +514,8 @@ export function Settings() {
         <div className="settings-storage">
           <StorageMeter />
           <p className="settings-storage__note">
-            The 1 GB limit covers everything your account stores, including photos you add to
-            libraries shared with you.
+            The limit covers everything your account stores, including photos you add to libraries
+            shared with you.
           </p>
         </div>
         <Row
@@ -536,6 +539,10 @@ export function Settings() {
             </button>
           }
         />
+      </Section>
+
+      <Section title="Plan and billing">
+        <PlanSettings billing={billing} />
       </Section>
 
       <Section title="Import">

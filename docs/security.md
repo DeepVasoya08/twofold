@@ -266,11 +266,11 @@ main library or the server holds.
 - **Infrastructure keeps its own history.** R2 records when each object was uploaded, and
   D1 keeps point-in-time history for its Time Travel window, so a deleted photo's sealed
   row (not its key or contents) can outlive the delete for that long.
-- **Backups keep 30 days of history too.** A nightly export of D1 is kept for 30 days
-  ([backups.md](backups.md)). It holds what D1 holds (sealed records, salts, login
-  verifiers, emails, but not the account totals and counts, which live outside it), so it
-  carries the same signals as Time Travel: earlier copies of each keyring row, and deleted
-  rows for up to 30 days. Each export
+- **Backups keep up to 30 days of history too.** A nightly export of D1 is kept for 28
+  days, and R2 removes it within about a day after that ([backups.md](backups.md)). It
+  holds what D1 holds (sealed records, salts, login verifiers, emails, but not the account
+  totals and counts, which live outside it), so it carries the same signals as Time Travel:
+  earlier copies of each keyring row, and deleted rows for up to 30 days. Each export
   is sealed (`crypto_box_seal` of a fresh secretstream key, `@arcafold/crypto/backup`) to a
   public key whose secret half is kept offline, so a leaked export can't be used for
   offline password guessing. A restore drill opens one on the owner's own computer and
@@ -281,7 +281,8 @@ main library or the server holds.
   deleted photo's copy is kept 30 days after the deletion ([backups.md](backups.md)). The
   copies are the same ciphertext under the same random names, so they reveal nothing the
   photo bucket doesn't, but deleted photos' ciphertext outlives the delete by 30 days. The
-  backup bucket is locked for those 30 days, so a stolen token can't wipe it.
+  backup bucket is locked (exports for 27 days, photo copies for 30), so a stolen token
+  can't wipe it.
 - **Who has an account is hidden only while email is set up.** Sign-up then emails a code
   before the account exists and answers the same for a taken address (its owner gets a
   note instead of a code), and prelogin gives an unknown email a made-up salt that is always
@@ -298,7 +299,7 @@ Some counts belong to an account and change whenever one of its spaces does: its
 total (an upload or a delete in any space), what it added to the database today (any write
 to a space) and its recent wrong invite codes (joining a library from a space). Kept in D1,
 each change would land next to the space rows that changed with it, and D1 keeps earlier
-copies: Time Travel for 30 days and a nightly export kept for 30 days. Two copies a day
+copies: Time Travel for 30 days and a nightly export kept for 28 days. Two copies a day
 apart would show which accounts' counts moved and which spaces' rows changed in between,
 and with few accounts that lines a private space up with its owner.
 
@@ -527,6 +528,10 @@ name, parent?, deletedAt? }`: it has a `name` rather than an album's `title`, so
   signature over the raw body checks out, and a plan only changes from Razorpay's own state
   (fetched by the server), never from what the browser says. Razorpay's keys are Worker
   secrets, and payloads are never logged. See [billing.md](billing.md).
+- **Razorpay's script never runs on arcafold.com.** Checkout runs on pay.arcafold.com, a
+  separate origin served by its own Worker with no bindings, which only Razorpay's hosts may
+  reach (its CSP). The app opens it in a new tab cut off from the app's tab, and passes the
+  subscription in the fragment, which the page clears. arcafold.com's own CSP is unchanged.
 - **Deleting the account** first wipes every space the device holds keys for (the open
   one, the other one if its password was typed this session, and the one the confirming
   password opens), then the account.

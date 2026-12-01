@@ -5,7 +5,7 @@ What protects Arcafold's data, how to set it up, and how to bring things back.
 | Store                 | Protection                                                       | Kept                                  |
 | --------------------- | ---------------------------------------------------------------- | ------------------------------------- |
 | D1 (`arcafold`)       | D1 Time Travel: rewind to any minute                             | 30 days on Workers Paid, 7 on Free    |
-| D1 (`arcafold`)       | Nightly sealed export to `arcafold-backups/d1/` (`backup.yml`)   | 30 days                               |
+| D1 (`arcafold`)       | Nightly sealed export to `arcafold-backups/d1/` (`backup.yml`)   | 28 days                               |
 | R2 (`arcafold-blobs`) | Hourly copy to `arcafold-backups/r2/` (`arcafold-backup` Worker) | Until 30 days after a file is deleted |
 
 D1 matters most. It holds every account's key slots, so without it the photos in R2 can't
@@ -51,7 +51,10 @@ than runs can copy. It logs only counts, never file names.
 
 `.github/workflows/backup.yml` runs at 20:30 UTC (02:00 in India) and on demand:
 
-1. `wrangler d1 export DB --remote` writes the whole database as SQL on the runner.
+1. `wrangler d1 export DB --remote` writes the whole database as SQL on the runner. Its
+   output goes to a file and is shown with every link removed (`backup redact`): it
+   includes a one-hour download link to the unsealed export, and the repository's Actions
+   logs are public.
 2. `pnpm --filter @arcafold/api backup seal` seals it to the `BACKUP_PUBLIC_KEY` variable
    (`@arcafold/crypto/backup`: a fresh secretstream key, sealed with `crypto_box_seal`). The
    plain export is deleted on the runner and never uploaded.
@@ -89,15 +92,17 @@ Use an absolute path: the command runs inside `apps/api`.
 ```sh
 cd apps/api
 pnpm exec wrangler r2 bucket create arcafold-backups
-# Nothing can delete or overwrite an export for 30 days, our own tokens included.
-pnpm exec wrangler r2 bucket lock add arcafold-backups d1-30-days d1/ --retention-days 30
-# Then exports are removed a day after the lock ends.
-pnpm exec wrangler r2 bucket lifecycle add arcafold-backups d1-expiry d1/ --expire-days 31
-# Photo copies can't be deleted or overwritten for 30 days either.
-pnpm exec wrangler r2 bucket lock add arcafold-backups r2-30-days r2/ --retention-days 30
+# Nothing can delete or overwrite an export for 27 days, our own tokens included.
+pnpm exec wrangler r2 bucket lock add arcafold-backups d1-lock d1/ --retention-days 27
+# Then exports are removed a day after the lock ends. R2 removes an expired object up to
+# a day late, so an export is gone within the 30 days the Privacy page gives.
+pnpm exec wrangler r2 bucket lifecycle add arcafold-backups d1-expiry d1/ --expire-days 28
+# Photo copies can't be deleted or overwritten for 30 days. The Worker removes a deleted
+# photo's copy 30 days after it first misses the photo, so the lock never gets in its way.
+pnpm exec wrangler r2 bucket lock add arcafold-backups r2-lock r2/ --retention-days 30
 # The Worker puts new copies in Infrequent Access. This moves copies made before that once
-# their lock has ended (31 days), so older copies get cheaper too.
-pnpm exec wrangler r2 bucket lifecycle add arcafold-backups r2-infrequent r2/ --ia-transition-days 31
+# their lock has ended (30 days), so older copies get cheaper too.
+pnpm exec wrangler r2 bucket lifecycle add arcafold-backups r2-infrequent r2/ --ia-transition-days 30
 ```
 
 ### 3. Create the backup API token

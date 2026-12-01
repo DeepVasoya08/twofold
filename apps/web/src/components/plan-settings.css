@@ -1,0 +1,137 @@
+.payment-history {
+  padding: 14px 20px 8px;
+}
+
+.payment-history__title {
+  margin: 0 0 6px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.payment-history__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.payment-history__item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+}
+
+.payment-history__item + .payment-history__item {
+  border-top: 1px solid var(--border);
+}
+
+.payment-history__text {
+  flex: 1;
+  display: grid;
+  min-width: 0;
+}
+
+.payment-history__amount {
+  font-weight: 600;
+}
+
+.payment-history__line {
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+.invoice__sheet {
+  display: grid;
+  gap: 20px;
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.invoice__header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.invoice__header > div,
+.invoice__to {
+  display: grid;
+  gap: 2px;
+}
+
+.invoice__brand {
+  font-family: var(--font-display);
+  font-size: 20px;
+}
+
+.invoice__meta {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 2px 12px;
+  margin: 0;
+}
+
+.invoice__meta dt,
+.invoice__label {
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+.invoice__meta dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+.invoice__lines {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.invoice__lines th,
+.invoice__lines td {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+}
+
+.invoice__lines th:last-child,
+.invoice__lines td:last-child {
+  text-align: right;
+}
+
+.invoice__lines tfoot th,
+.invoice__lines tfoot td {
+  border-bottom: 0;
+  font-weight: 700;
+}
+
+.invoice__note {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+/* Printing shows the invoice alone, in black on white. */
+@media print {
+  body * {
+    visibility: hidden;
+  }
+
+  .invoice__sheet,
+  .invoice__sheet * {
+    visibility: visible;
+    color: #000;
+  }
+
+  .invoice__sheet {
+    position: fixed;
+    inset: 0;
+    border: 0;
+    background: #fff;
+  }
+}
