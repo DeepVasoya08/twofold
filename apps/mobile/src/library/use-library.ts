@@ -284,6 +284,7 @@ export function useLibrary(session: Session): Library {
   // The photos as they are now, for an import putting one already here into an album (and
   // the folder steps below).
   const photosNow = useRef(photos);
+  const trashNow = useRef(trash);
 
   useEffect(() => {
     let stopped = false;
@@ -325,6 +326,20 @@ export function useLibrary(session: Session): Library {
         store,
         images: MemoryImages,
         photo: (photoId) => photosNow.current.find((each) => each.id === photoId),
+        trashed: (photoId) => trashNow.current?.some((each) => each.id === photoId) ?? false,
+        restore: async (photoId) => {
+          await store.restore([photoId]);
+          if (stopped) return;
+          const deleted = trashNow.current?.find((each) => each.id === photoId);
+          trashNow.current = trashNow.current?.filter((each) => each.id !== photoId) ?? null;
+          setTrash((current) => (current ?? []).filter((each) => each.id !== photoId));
+          if (!deleted) return;
+          const back = { ...deleted };
+          delete back.deletedAt;
+          // Seen at once by the import, which may put it in albums next.
+          photosNow.current = [back, ...photosNow.current];
+          setPhotos((current) => [back, ...current]);
+        },
         onStored: (added) => {
           if (stopped) return;
           setPhotos((current) => [...added, ...current]);
@@ -627,7 +642,6 @@ export function useLibrary(session: Session): Library {
 
   // What the folder steps below read as they report, without waiting for a render.
   const foldersNow = useRef(folders);
-  const trashNow = useRef(trash);
   useEffect(() => {
     foldersNow.current = folders;
     photosNow.current = photos;

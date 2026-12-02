@@ -1,0 +1,16 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.arcafold'
+version = '0.0.1'
+
+android {
+  namespace "com.arcafold.googlephotos"
+}
+
+dependencies {
+  // Google's own sign-in sheet for Android (the Authorization API), for the Photos Picker.
+  implementation 'com.google.android.gms:play-services-auth:22.0.0'
+}

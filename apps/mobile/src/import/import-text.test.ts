@@ -21,6 +21,7 @@ const state = (change: Partial<ImporterState>): ImporterState => ({
   total: 10,
   imported: 0,
   already: 0,
+  restored: 0,
   failures: [],
   stopped: false,
   ...change,
@@ -66,6 +67,10 @@ describe('import wording', () => {
     expect(finishedText(state({ phase: 'done', imported: 8, already: 2 }))).toBe(
       'Import finished. 8 photos imported, 2 already here.',
     );
+    expect(finishedText(state({ phase: 'done', imported: 2, restored: 3, already: 1 }))).toBe(
+      'Import finished. 2 photos imported, 3 brought back from Recently deleted, 1 already here.',
+    );
+    expect(progressText(state({ restored: 4 }))).toBe('4 of 10 photos');
     expect(finishedText(state({ phase: 'done', imported: 1, stopped: true }))).toBe(
       'Import stopped. 1 photo imported.',
     );

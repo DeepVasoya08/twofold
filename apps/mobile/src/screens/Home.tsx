@@ -29,6 +29,7 @@ import { deletedText } from '../library/originals';
 import {
   favoritePhotos,
   gridRows,
+  importedPhotos,
   timelineOrder,
   timelinePhotos,
   timelineRows,
@@ -199,7 +200,7 @@ function AddButton({
 
 /** What the viewer is swiping through. */
 interface Viewing {
-  from: 'timeline' | 'album' | 'person' | 'search' | 'smart' | 'favorites';
+  from: 'timeline' | 'album' | 'person' | 'search' | 'smart' | 'favorites' | 'imported';
   start: number;
 }
 
@@ -265,6 +266,8 @@ function HomeScreens({ session, inset }: { session: Session; inset: number }) {
   const [naming, setNaming] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  /** The photos an import just brought in, while "Just imported" shows them. */
+  const [justImported, setJustImported] = useState<readonly string[] | null>(null);
   /**
    * The sharing screen: for one album (by id), a folder or file in Files (by the row it's
    * shared through), or the whole library.
@@ -378,10 +381,11 @@ function HomeScreens({ session, inset }: { session: Session; inset: number }) {
   // An album deleted (here or elsewhere) is closed: there's nothing to show.
   const albumOpen = album !== undefined;
   const personOpen = person !== undefined;
-  const place = useRef({ albumOpen, personOpen, favoritesOpen, tab });
+  const importedOpen = justImported !== null;
+  const place = useRef({ albumOpen, personOpen, favoritesOpen, importedOpen, tab });
   useEffect(() => {
-    place.current = { albumOpen, personOpen, favoritesOpen, tab };
-  }, [albumOpen, personOpen, favoritesOpen, tab]);
+    place.current = { albumOpen, personOpen, favoritesOpen, importedOpen, tab };
+  }, [albumOpen, personOpen, favoritesOpen, importedOpen, tab]);
   useEffect(() => {
     const back = BackHandler.addEventListener('hardwareBackPress', () => {
       if (place.current.albumOpen) {
@@ -394,6 +398,10 @@ function HomeScreens({ session, inset }: { session: Session; inset: number }) {
       }
       if (place.current.favoritesOpen) {
         setFavoritesOpen(false);
+        return true;
+      }
+      if (place.current.importedOpen) {
+        setJustImported(null);
         return true;
       }
       if (place.current.tab !== 'photos') {
@@ -489,6 +497,10 @@ function HomeScreens({ session, inset }: { session: Session; inset: number }) {
     const rows = gridRows(favoritePhotos(library.photos));
     return timelineOrder(library.photos, rows);
   }, [library.photos]);
+  const imported = useMemo(() => {
+    const rows = gridRows(importedPhotos(library.photos, justImported ?? []));
+    return timelineOrder(library.photos, rows);
+  }, [library.photos, justImported]);
   const lists = useMemo(
     () => ({
       timeline,
@@ -497,8 +509,9 @@ function HomeScreens({ session, inset }: { session: Session; inset: number }) {
       search: found,
       smart: inSmart,
       favorites,
+      imported,
     }),
-    [timeline, inAlbum, ofPerson, found, inSmart, favorites],
+    [timeline, inAlbum, ofPerson, found, inSmart, favorites, imported],
   );
   const viewed = lists[viewing?.from ?? 'timeline'];
   const latest = useRef(lists);
@@ -519,6 +532,7 @@ function HomeScreens({ session, inset }: { session: Session; inset: number }) {
   const openFound = useMemo(() => openFrom('search'), [openFrom]);
   const openInSmart = useMemo(() => openFrom('smart'), [openFrom]);
   const openFavorite = useMemo(() => openFrom('favorites'), [openFrom]);
+  const openImported = useMemo(() => openFrom('imported'), [openFrom]);
   const closeSmart = useCallback(() => {
     setSmartId(null);
     setSmartMore(false);
@@ -605,7 +619,11 @@ function HomeScreens({ session, inset }: { session: Session; inset: number }) {
 
   // An album or person page covers the tab bar, like a page opened from it; back returns.
   const showTabs =
-    album === undefined && person === undefined && smartAlbum === undefined && !favoritesOpen;
+    album === undefined &&
+    person === undefined &&
+    smartAlbum === undefined &&
+    !favoritesOpen &&
+    !importedOpen;
   const floating = showTabs && !tabPicking && !typing;
   const floatSpace = showTabs ? inset + FLOATING : 0;
 
@@ -676,6 +694,21 @@ function HomeScreens({ session, inset }: { session: Session; inset: number }) {
           find.searchFor(name);
           setSearching(true);
         }}
+      />
+    );
+  } else if (justImported) {
+    screen = (
+      <FavoritesScreen
+        imported={justImported}
+        onShare={sharePhotos}
+        {...(onSave ? { onSave } : {})}
+        {...(onTeach ? { onTeach } : {})}
+        library={library}
+        banner={banner}
+        onBack={() => {
+          setJustImported(null);
+        }}
+        onOpen={openImported}
       />
     );
   } else if (favoritesOpen) {
@@ -1009,6 +1042,16 @@ function HomeScreens({ session, inset }: { session: Session; inset: number }) {
                 }}
                 onStarted={() => {
                   void askToNotify();
+                }}
+                onSeePhotos={(photoIds) => {
+                  setImportOpen(false);
+                  setSettingsOpen(false);
+                  setAlbumId(null);
+                  setPersonId(null);
+                  setSmartId(null);
+                  setFavoritesOpen(false);
+                  setTab('photos');
+                  setJustImported(photoIds.length > 0 ? [...photoIds] : null);
                 }}
               />
             ) : null}

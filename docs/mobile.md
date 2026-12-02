@@ -53,6 +53,18 @@ or a native module.
   (`holdLock` in `session/account.tsx`); locking by hand stops it, and in the private space
   nothing about it is left in the notification shade. The Apple tab points to Add photos for
   photos already on the phone, since Apple has no way for other apps to read iCloud.
+  Photos found in Recently deleted are brought back, as on the web. When an import ends,
+  "See photos" closes Settings and opens a "Just imported" view of that import's photos
+  (`importer.photoIds()`, `importedPhotos` in `library/timeline.ts`), since photos taken
+  long ago land far down the timeline by their date.
+- Connect Google Photos on the phone (`screens/GoogleConnect.tsx`, `import/google-connect.ts`,
+  `modules/google-photos`): Google's own Android sign-in sheet (`play-services-auth`, the
+  Authorization API) asks for the Photos Picker's one read-only scope and hands back an
+  access token, kept in memory only. Google Photos then opens at the session's picker page
+  (in the Google Photos app where it's installed); the app checks the session until picking
+  is done, keeping itself from locking meanwhile, and the picks go through the same importer,
+  downloading straight from Google. The token is revoked at Google when the import ends, or
+  when connecting is cancelled or fails. Setup: an Android OAuth client (docs/deployment.md).
 - The recovery key: "Download key", or ticking "I've saved my recovery key", saves it as
   `arcafold-recovery-key.txt` (the same text as the web app's download, from
   `@arcafold/core/recovery-file`). `modules/save-file` opens Android's own "Save to" screen

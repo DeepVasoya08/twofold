@@ -54,11 +54,30 @@ async function prepareImport(
  * app doesn't stop it. Mounted inside the vault, so locking (which remounts it) drops it.
  */
 export function ImportsProvider({ children }: { children: ReactNode }) {
-  const { fingerprint, knownFingerprints, importPhoto, showUploaded, setDetails } = useVault();
+  const {
+    fingerprint,
+    knownFingerprints,
+    importPhoto,
+    showUploaded,
+    setDetails,
+    restorePhotos,
+    state: vaultState,
+  } = useVault();
+  // Recently deleted as it is now, for photos imported again after being deleted.
+  const trash = vaultState.trash;
   const deps = useMemo<ImporterDeps>(
     () => ({
       fingerprint,
       known: knownFingerprints,
+      trashed: (photoId) => trash?.some((photo) => photo.id === photoId) ?? false,
+      restore: async (photoId) => {
+        const result = await restorePhotos([photoId]);
+        if (result.done.length === 0) {
+          throw result.error instanceof Error
+            ? result.error
+            : new FormError('It couldn’t be brought back from Recently deleted.');
+        }
+      },
       prepare: prepareImport,
       upload: importPhoto,
       addToAlbums: async (photoId, albums) => {
@@ -66,7 +85,7 @@ export function ImportsProvider({ children }: { children: ReactNode }) {
       },
       onStored: showUploaded,
     }),
-    [fingerprint, knownFingerprints, importPhoto, showUploaded, setDetails],
+    [fingerprint, knownFingerprints, importPhoto, showUploaded, setDetails, restorePhotos, trash],
   );
   const [importer] = useState(() => new Importer(deps));
   useEffect(() => {

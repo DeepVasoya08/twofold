@@ -1,4 +1,5 @@
 import { formatBytes } from '@arcafold/core/format-bytes';
+import { importHandled } from '@arcafold/core/import/importer';
 import type { ImporterState } from '@arcafold/core/import/importer';
 import type { YearGroup } from '@arcafold/core/import/selection';
 
@@ -55,14 +56,14 @@ export function fitText(picked: number, free: number, albums: number): string {
 
 /** How far a running import has got. */
 export function progressText(state: ImporterState): string {
-  const handled = state.imported + state.already + state.failures.length;
+  const handled = importHandled(state);
   return `${handled.toLocaleString('en-US')} of ${count(state.total, 'photo')}${state.stopped ? ', stopping…' : ''}`;
 }
 
 /** How far through it is, 0 to 100. */
 export function progressPercent(state: ImporterState): number {
   if (state.total === 0) return 0;
-  const handled = state.imported + state.already + state.failures.length;
+  const handled = importHandled(state);
   return Math.min(100, Math.round((handled / state.total) * 100));
 }
 
@@ -70,6 +71,9 @@ export function progressPercent(state: ImporterState): number {
 export function finishedText(state: ImporterState): string {
   let text = state.stopped ? 'Import stopped. ' : 'Import finished. ';
   text += `${count(state.imported, 'photo')} imported`;
+  if (state.restored > 0) {
+    text += `, ${state.restored.toLocaleString('en-US')} brought back from Recently deleted`;
+  }
   if (state.already > 0) text += `, ${state.already.toLocaleString('en-US')} already here`;
   return `${text}.`;
 }

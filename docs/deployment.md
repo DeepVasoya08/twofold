@@ -193,6 +193,18 @@ instead.
    The client ID is public (it is in the built app); there is no client secret, because the
    browser signs in directly and Arcafold's server never takes part.
 
+The phone app connects with Google's own Android sign-in sheet instead (Google Play
+services' Authorization API), which matches the app to the same Google Cloud project by its
+package name and signing certificate, so the app holds no client ID. In the same project:
+
+1. In **Clients**, create an OAuth client of type **Android** with package name
+   `com.arcafold.app` and the SHA-1 fingerprint of the certificate the APK is signed with.
+   Test APKs are signed with the debug key in `apps/mobile/android/app/debug.keystore`
+   (`keytool -list -v -keystore app/debug.keystore -storepass android -alias androiddebugkey`
+   shows it); the Play Store build needs its own client with Google Play's app signing SHA-1.
+2. Nothing else: no variable or redeploy. Until the client exists, Connect Google Photos on
+   the phone says it isn't set up for this build.
+
 To let anyone connect, publish the app and ask Google to verify it from **Google Auth
 Platform → Verification center**; Google reviews the scope's use, which can take weeks.
 Google's branding check needs two things from the site:

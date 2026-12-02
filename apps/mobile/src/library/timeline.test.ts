@@ -6,6 +6,7 @@ import {
   favoritePhotos,
   formatTaken,
   gridRows,
+  importedPhotos,
   photosInRows,
   resultRows,
   timelineOrder,
@@ -49,6 +50,20 @@ describe('favoritePhotos', () => {
       photo('shared', '2026-01-01T00:00:00Z', { favorite: true, sharedAlbum: true }),
     ]);
     expect(kept.map((p) => p.id)).toEqual(['liked']);
+  });
+});
+
+describe('importedPhotos', () => {
+  it('keeps only the photos of this import that are in the timeline', () => {
+    const kept = importedPhotos(
+      [
+        photo('old', '2020-01-01T00:00:00Z'),
+        photo('other', '2026-01-01T00:00:00Z'),
+        photo('deleted', '2026-01-01T00:00:00Z', { deletedAt: '2026-02-01' }),
+      ],
+      ['old', 'deleted', 'missing'],
+    );
+    expect(kept.map((p) => p.id)).toEqual(['old']);
   });
 });
 

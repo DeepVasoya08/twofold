@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import type { ImportItem } from './takeout';
-import { Importer, SHOW_EVERY } from './importer';
+import { Importer, SHOW_EVERY, importHandled } from './importer';
 import type { ImportJob, ImporterDeps } from './importer';
 import type { Album, Photo } from '../library/model';
 import { FormError } from '../errors';
@@ -45,6 +45,8 @@ function setup(overrides: Partial<ImporterDeps> = {}, known = new Map<string, st
   const importer = new Importer({
     fingerprint: (original) => Promise.resolve(`fp:${new TextDecoder().decode(original)}`),
     known: () => known,
+    trashed: () => false,
+    restore: () => Promise.resolve(),
     prepare: (item, original) =>
       Promise.resolve({
         thumb: new Uint8Array(1),
@@ -101,6 +103,61 @@ describe('Importer', () => {
     expect(uploaded.map((photo) => photo.name)).toEqual(['b.jpg']);
     expect(addToAlbums).toHaveBeenCalledWith('existing-a', [album('trip')]);
     expect(importer.getState()).toMatchObject({ imported: 1, already: 2 });
+  });
+
+  it('brings photos back from Recently deleted instead of skipping them', async () => {
+    const known = new Map([
+      ['fp:a.jpg', 'deleted-a'],
+      ['fp:b.jpg', 'here-b'],
+    ]);
+    const restore = vi.fn(() => Promise.resolve());
+    const { importer, uploaded, addToAlbums } = setup(
+      { trashed: (photoId) => photoId === 'deleted-a', restore },
+      known,
+    );
+    importer.start([job('a.jpg', ['trip']), job('b.jpg'), job('c.jpg')]);
+    await finish(importer);
+    expect(restore).toHaveBeenCalledTimes(1);
+    expect(restore).toHaveBeenCalledWith('deleted-a');
+    expect(addToAlbums).toHaveBeenCalledWith('deleted-a', [album('trip')]);
+    expect(uploaded.map((photo) => photo.name)).toEqual(['c.jpg']);
+    expect(importer.getState()).toMatchObject({ imported: 1, already: 1, restored: 1 });
+    expect(importHandled(importer.getState())).toBe(3);
+  });
+
+  it('brings a deleted photo back once, even if the export has it twice', async () => {
+    const known = new Map([['fp:a.jpg', 'deleted-a']]);
+    const restore = vi.fn(() => Promise.resolve());
+    const { importer } = setup({ trashed: () => true, restore }, known);
+    importer.start([job('a.jpg'), job('a.jpg')]);
+    await finish(importer);
+    expect(restore).toHaveBeenCalledTimes(1);
+    expect(importer.getState()).toMatchObject({ restored: 1, already: 1 });
+  });
+
+  it('counts a photo it couldn’t bring back as failed', async () => {
+    const known = new Map([['fp:a.jpg', 'deleted-a']]);
+    const { importer } = setup(
+      { trashed: () => true, restore: () => Promise.reject(new FormError('Not now.')) },
+      known,
+    );
+    importer.start([job('a.jpg')]);
+    await finish(importer);
+    expect(importer.getState().failures).toEqual([{ name: 'a.jpg', error: 'Not now.' }]);
+    expect(importer.photoIds()).toEqual([]);
+  });
+
+  it('lists the photos the import brought in, however it got them', async () => {
+    const known = new Map([
+      ['fp:a.jpg', 'deleted-a'],
+      ['fp:b.jpg', 'here-b'],
+    ]);
+    const { importer } = setup({ trashed: (photoId) => photoId === 'deleted-a' }, known);
+    importer.start([job('a.jpg'), job('b.jpg'), job('c.jpg')]);
+    await finish(importer);
+    expect([...importer.photoIds()].sort()).toEqual(['deleted-a', 'here-b', 'id-c.jpg']);
+    importer.reset();
+    expect(importer.photoIds()).toEqual([]);
   });
 
   it('shows photos in batches as it goes', async () => {

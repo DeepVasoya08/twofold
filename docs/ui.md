@@ -528,13 +528,15 @@ title already in the space, so a second go doesn't make duplicates). The import 
 `importer.ts`, which `app/imports.tsx` provides for as long as the vault is open, so the
 person can move around the app while it runs. Each photo is read from the zip, then
 fingerprinted (see `docs/security.md`). A photo the space already has is skipped and only
-added to its albums. Any other photo is given a preview and dated, using its own EXIF date
+added to its albums; if that photo is in Recently deleted, it is brought back from there
+instead (counted as "brought back from Recently deleted"), so importing an export again after
+deleting its photos doesn't leave them in the trash. Any other photo is given a preview and dated, using its own EXIF date
 first, then the export's records (Google's `photoTakenTime`, Apple's
 `originalCreationDate`), then the file's date. A photo the export marks as a favorite comes
 in as a favorite. It is then encrypted and uploaded the same way as an upload, a few at a
 time under the same limits as the upload queue. New photos are added to the library every 24
 photos. A progress bar and a Stop button show while it runs. At the end, the screen says how
-many photos were imported, how many were already there, and which couldn't be imported and
+many photos were imported, how many were already there or brought back, and which couldn't be imported and
 why. The browser asks before the tab is closed mid-import, imports count as use for auto-
 lock, and locking drops the import. Starting the same export again skips everything already
 brought in, so a stopped import can carry on.

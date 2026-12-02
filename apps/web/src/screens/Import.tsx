@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { useImports } from '../app/imports';
+import { importHandled } from '@arcafold/core/import/importer';
 import type { ImportJob } from '@arcafold/core/import/importer';
 import { Link, useRouter } from '../app/router';
 import { paths } from '../app/routes';
@@ -388,7 +389,7 @@ function ReviewPlan({ plan, onCancel }: { plan: ImportPlan; onCancel: () => void
 /** The import going on, or how it went. */
 function ImportStatus({ onAgain }: { onAgain: () => void }) {
   const imports = useImports();
-  const handled = imports.imported + imports.already + imports.failures.length;
+  const handled = importHandled(imports);
   const percent = imports.total === 0 ? 0 : Math.round((handled / imports.total) * 100);
 
   if (imports.running) {
@@ -432,6 +433,9 @@ function ImportStatus({ onAgain }: { onAgain: () => void }) {
       <p className="import__summary" role="status">
         {imports.stopped ? 'Import stopped. ' : 'Import finished. '}
         {pluralize(imports.imported, 'photo')} imported
+        {imports.restored > 0 && (
+          <>, {imports.restored.toLocaleString('en-US')} brought back from Recently deleted</>
+        )}
         {imports.already > 0 && <>, {imports.already.toLocaleString('en-US')} already here</>}.
       </p>
       {imports.failures.length > 0 && (

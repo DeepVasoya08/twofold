@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { photoCount } from '../library/album-text';
-import { favoritePhotos, gridRows, photosInRows } from '../library/timeline';
+import { favoritePhotos, gridRows, importedPhotos, photosInRows } from '../library/timeline';
 import type { Library } from '../library/use-library';
 import { FAVORITE, fonts } from '../theme';
 import { Icon } from '../ui/icons';
@@ -16,6 +16,8 @@ import { usePickToDelete } from './use-pick-to-delete';
 /**
  * Every photo you gave a heart, newest first by month, as the web's Favorites page shows
  * them. Opened from its card on Albums. Taking a heart off a photo takes it off this page.
+ * With `imported`, it shows the photos an import just brought in instead ("Just imported"),
+ * since old photos land far down the timeline, by the date they were taken.
  */
 export function FavoritesScreen({
   library,
@@ -25,8 +27,11 @@ export function FavoritesScreen({
   onShare,
   onSave,
   onTeach,
+  imported,
 }: {
   library: Library;
+  /** The photos an import brought in, by id: shows them instead of favorites. */
+  imported?: readonly string[];
   banner: ReactNode;
   onBack: () => void;
   onOpen: (photoId: string) => void;
@@ -36,7 +41,10 @@ export function FavoritesScreen({
   onTeach?: (photoIds: readonly string[]) => void;
 }) {
   const palette = usePalette();
-  const photos = useMemo(() => favoritePhotos(library.photos), [library.photos]);
+  const photos = useMemo(
+    () => (imported ? importedPhotos(library.photos, imported) : favoritePhotos(library.photos)),
+    [library.photos, imported],
+  );
   const rows = useMemo(() => gridRows(photos), [photos]);
   const all = useMemo(() => photosInRows(rows), [rows]);
   const picking = usePickToDelete(library, onOpen, {
@@ -50,18 +58,31 @@ export function FavoritesScreen({
   const summary = (
     <View style={styles.summary}>
       <View
-        style={[styles.mark, { backgroundColor: palette.dark ? '#3a2230' : '#ffe3ea' }]}
+        style={[
+          styles.mark,
+          {
+            backgroundColor: imported ? palette.surface : palette.dark ? '#3a2230' : '#ffe3ea',
+          },
+        ]}
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
       >
-        <Icon name="heart" size={28} color={FAVORITE} />
+        <Icon
+          name={imported ? 'upload' : 'heart'}
+          size={28}
+          color={imported ? palette.accent : FAVORITE}
+        />
       </View>
       <View style={styles.text}>
         <Text style={[styles.title, { color: palette.text }]} accessibilityRole="header">
-          Favorites
+          {imported ? 'Just imported' : 'Favorites'}
         </Text>
         <Text style={[styles.meta, { color: palette.muted }]}>
-          {photos.length > 0 ? `${photoCount(photos.length)} you keep coming back to` : ''}
+          {imported
+            ? `${photoCount(photos.length)}. They’re in Photos too, by the date they were taken.`
+            : photos.length > 0
+              ? `${photoCount(photos.length)} you keep coming back to`
+              : ''}
         </Text>
       </View>
     </View>
@@ -74,8 +95,14 @@ export function FavoritesScreen({
       {photos.length === 0 ? (
         <View style={styles.centre}>
           {summary}
-          <Text style={[styles.emptyTitle, { color: palette.text }]}>No favorites yet</Text>
-          <Note>Tap the heart on any photo to keep it here.</Note>
+          <Text style={[styles.emptyTitle, { color: palette.text }]}>
+            {imported ? 'Nothing new to show' : 'No favorites yet'}
+          </Text>
+          <Note>
+            {imported
+              ? 'The photos from this import aren’t in your timeline.'
+              : 'Tap the heart on any photo to keep it here.'}
+          </Note>
         </View>
       ) : (
         <PhotoGrid
