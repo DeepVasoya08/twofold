@@ -26,6 +26,7 @@ export function redirectFor(
     case 'speed-test':
     case 'privacy':
     case 'terms':
+    case 'help':
       return null;
     case 'welcome':
     case 'signup':
@@ -45,6 +46,14 @@ export function redirectFor(
       // An address from before Arcafold last locked: its list, once unlocked.
       if (status === 'unlocked') return route.to;
       return status === 'locked' ? paths.unlock : paths.login;
+    case 'plans':
+    case 'payments':
+      // Linked from emails and the help page: back here once signed in and unlocked.
+      if (status === 'unlocked') return null;
+      return withNext(
+        status === 'locked' ? paths.unlock : paths.login,
+        route.name === 'plans' ? paths.plans : paths.payments,
+      );
     case 'recovery-key':
       // Step 2 of sign-up, or the new words for a new main password or recovery key from
       // Settings. Once those are saved (or with nothing waiting) Settings is where to be.
@@ -66,8 +75,6 @@ export function redirectFor(
     case 'photo':
     case 'settings':
     case 'choose-plan':
-    case 'plans':
-    case 'payments':
     case 'import':
     case 'share':
       if (status === 'unlocked') return null;

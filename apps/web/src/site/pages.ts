@@ -2,7 +2,7 @@ import { paths } from '../app/routes';
 import type { Route } from '../app/routes';
 
 /** A page anyone can read without an account, which search engines may index. */
-export type PublicRoute = Extract<Route['name'], 'welcome' | 'privacy' | 'terms'>;
+export type PublicRoute = Extract<Route['name'], 'welcome' | 'privacy' | 'terms' | 'help'>;
 
 export interface PublicPage {
   route: PublicRoute;
@@ -40,6 +40,14 @@ export const publicPages: readonly PublicPage[] = [
       'The terms for using Arcafold, including how your encryption keys, recovery key and storage work, and what you agree not to use it for.',
     file: 'terms.html',
   },
+  {
+    route: 'help',
+    path: paths.help,
+    title: 'Help · Arcafold',
+    description:
+      'Answers about Arcafold: getting more storage, plans and payments, invoices, privacy, passwords, recovery keys and sharing.',
+    file: 'help.html',
+  },
 ];
 
 export function publicPage(route: PublicRoute): PublicPage {
@@ -50,5 +58,5 @@ export function publicPage(route: PublicRoute): PublicPage {
 
 /** Pages anyone can read, shown while the account is still loading, as they were prerendered. */
 export function isPublicRoute(route: Route['name']): route is PublicRoute {
-  return route === 'welcome' || route === 'privacy' || route === 'terms';
+  return route === 'welcome' || route === 'privacy' || route === 'terms' || route === 'help';
 }

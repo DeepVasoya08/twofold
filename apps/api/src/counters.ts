@@ -23,11 +23,20 @@ export class AccountCounters extends DurableObject {
    * plan's). Returns whether it did.
    */
   reserve(bytes: number, limit: number): boolean {
+    return this.take(bytes, limit).ok;
+  }
+
+  /**
+   * `reserve`, also telling the total afterwards (as it was, when the bytes didn't fit), so
+   * the caller can tell when the account nears or reaches its limit.
+   */
+  take(bytes: number, limit: number): { ok: boolean; stored: number } {
     const storage = this.ctx.storage.kv;
-    const total = stored(storage) + checkedAmount(bytes);
-    if (total > checkedAmount(limit)) return false;
+    const before = stored(storage);
+    const total = before + checkedAmount(bytes);
+    if (total > checkedAmount(limit)) return { ok: false, stored: before };
     storage.put(STORED_KEY, total);
-    return true;
+    return { ok: true, stored: total };
   }
 
   /** Gives bytes back (never below zero). */

@@ -18,6 +18,7 @@ import { countSendQuery, deleteEmailCodeQuery, deleteStaleCodesQuery } from '../
 import { newKeyringVersion } from '../keyring-version';
 import { requestInfo } from '../request-info';
 import { mailSetup, sendNotice } from '../mail';
+import { welcomeMail } from '../billing-mail';
 import { alreadySignedUpMail, confirmEmailMail, newSignInMail } from '../mail-templates';
 import { checkProof, clientAddress } from '../proof';
 import { messages, readBody, toAccountResponse } from '../respond';
@@ -142,6 +143,7 @@ auth.post('/signup', async (c) => {
   if (!created) return c.json({ error: messages.emailTaken }, 409);
   if (ticketScope) await deleteEmailCodeQuery(c.env.DB, ticketScope).run();
   await startSession(c, id);
+  if (setup) await sendNotice(c, setup, welcomeMail(body.email, body.name));
   return c.json(
     toAccountResponse(
       {

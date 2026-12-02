@@ -9,6 +9,8 @@ export type Route =
   | { name: 'welcome' }
   | { name: 'privacy' }
   | { name: 'terms' }
+  /** Answers to common questions, including where plans are bought. */
+  | { name: 'help' }
   | { name: 'signup' }
   | { name: 'recovery-key' }
   /** Step 3 of sign-up on the website: picking how much storage, or starting on Free. */
@@ -62,6 +64,7 @@ export const paths = {
   welcome: '/',
   privacy: '/privacy',
   terms: '/terms',
+  help: '/help',
   signup: '/signup',
   recoveryKey: '/signup/recovery-key',
   choosePlan: '/signup/plan',
@@ -114,14 +117,17 @@ const LINK_TOKEN = /^[A-Za-z0-9_-]{21}[AQgw]$/;
 
 /**
  * Where to go after signing in, unlocking or signing up, from the `next` query parameter.
- * Only an invite link or the code screen is accepted, so the parameter can't send anyone
- * anywhere else.
+ * Only an invite link, the code screen, Plans or Payments is accepted, so the parameter can't
+ * send anyone anywhere else.
  */
 export function parseNext(search: string): string | null {
   const next = new URLSearchParams(search).get('next');
   if (next === null) return null;
   const route = matchRoute(next).name;
-  return route === 'join' || route === 'join-code' ? next : null;
+  // Invite links, and Plans and Payments, which emails and the help page link to.
+  return route === 'join' || route === 'join-code' || route === 'plans' || route === 'payments'
+    ? next
+    : null;
 }
 
 /** `path` with a `next` parameter to come back to afterwards, if there is one. */
@@ -133,6 +139,7 @@ const staticRoutes: Record<string, Route> = {
   '/': { name: 'welcome' },
   '/privacy': { name: 'privacy' },
   '/terms': { name: 'terms' },
+  '/help': { name: 'help' },
   '/signup': { name: 'signup' },
   '/signup/recovery-key': { name: 'recovery-key' },
   '/signup/plan': { name: 'choose-plan' },

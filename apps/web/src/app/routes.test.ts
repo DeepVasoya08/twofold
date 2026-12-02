@@ -218,6 +218,25 @@ describe('the invite code screen', () => {
   });
 });
 
+describe('Plans and Payments, linked from emails and the help page', () => {
+  const options = { space: null, signingUp: false };
+
+  it('come back once signed in or unlocked, and only those may be the way back', () => {
+    for (const [route, path] of [
+      [{ name: 'plans' } as const, paths.plans],
+      [{ name: 'payments' } as const, paths.payments],
+    ] as const) {
+      expect(redirectFor(route, signedOut, options)).toBe(withNext(paths.login, path));
+      expect(redirectFor(route, lockedAccount, options)).toBe(withNext(paths.unlock, path));
+      expect(redirectFor(route, mainSession(), { ...options, space: 'main' })).toBeNull();
+      expect(parseNext(`?next=${encodeURIComponent(path)}`)).toBe(path);
+    }
+    expect(parseNext('?next=%2Fsettings')).toBeNull();
+    // Other screens still go to sign in without a way back.
+    expect(redirectFor({ name: 'gallery' }, lockedAccount, options)).toBe(paths.unlock);
+  });
+});
+
 describe('the recovery words screen', () => {
   const route = { name: 'recovery-key' } as const;
 

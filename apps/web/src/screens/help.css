@@ -1,0 +1,152 @@
+/* arcafold.com/help (screens/Help.tsx). */
+
+.help {
+  min-height: 100vh;
+  background: var(--bg);
+}
+
+.help__main {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 48px 32px 80px;
+}
+
+.help__header {
+  margin-bottom: 32px;
+}
+
+.help__title {
+  margin: 8px 0 10px;
+  font-family: var(--font-display);
+  font-size: clamp(34px, 5vw, 48px);
+  letter-spacing: -0.03em;
+}
+
+.help__lede {
+  max-width: 640px;
+  color: var(--text-2);
+  font-size: 17px;
+  line-height: 1.55;
+}
+
+.help__lede a {
+  color: var(--accent-text);
+}
+
+.help__layout {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 40px;
+  align-items: start;
+}
+
+.help__nav {
+  position: sticky;
+  top: 88px;
+  display: grid;
+  gap: 2px;
+}
+
+.help__nav a {
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  color: var(--text-2);
+  text-decoration: none;
+}
+
+.help__nav a:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.help__topics {
+  display: grid;
+  gap: 36px;
+}
+
+.help__topics section {
+  display: grid;
+  gap: 10px;
+  scroll-margin-top: 88px;
+}
+
+.help__topic {
+  margin: 0 0 4px;
+  font-size: 21px;
+}
+
+.help__item {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.help__item summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 20px;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+
+.help__item summary::-webkit-details-marker {
+  display: none;
+}
+
+.help__item summary svg {
+  flex: none;
+  color: var(--text-3);
+  transition: rotate 0.2s var(--ease);
+}
+
+.help__item[open] summary svg {
+  rotate: 45deg;
+}
+
+.help__answer {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  padding: 0 20px 18px;
+}
+
+.help__answer p {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+.help__link {
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+@media (max-width: 760px) {
+  .help__main {
+    padding: 32px 16px 56px;
+  }
+
+  .help__layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+
+  .help__nav {
+    position: static;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .help__nav a {
+    padding: 6px 12px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    font-size: 14px;
+  }
+}

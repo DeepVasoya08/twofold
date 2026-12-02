@@ -23,6 +23,7 @@ import { Person } from './screens/Person';
 import { PhotoViewer } from './screens/PhotoViewer';
 import { Privacy } from './screens/Privacy';
 import { ChoosePlan } from './screens/ChoosePlan';
+import { Help } from './screens/Help';
 import { Payments } from './screens/Payments';
 import { Plans } from './screens/Plans';
 import { RecentlyDeleted } from './screens/RecentlyDeleted';
@@ -41,6 +42,7 @@ import { isPublicRoute, publicPage } from './site/pages';
 const titles: Record<Route['name'], string> = {
   welcome: publicPage('welcome').title,
   privacy: publicPage('privacy').title,
+  help: publicPage('help').title,
   terms: publicPage('terms').title,
   signup: 'Create your vault · Arcafold',
   'recovery-key': 'Recovery key · Arcafold',
@@ -81,6 +83,8 @@ function Screen({ route }: { route: Route }) {
       return <Privacy />;
     case 'terms':
       return <Terms />;
+    case 'help':
+      return <Help />;
     case 'signup':
       return <SignUp />;
     case 'recovery-key':

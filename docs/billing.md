@@ -215,6 +215,13 @@ Plans are offered where people decide, and in words they understand (decided wit
   how many didn't upload and offers Plus or Pro; once paid they upload again on their own
   (`Uploader.retryFull`). On a paid plan it points to Plans instead.
 
+- **Email and the help page** reach people who only use a phone app, which can't say where
+  plans are bought (store rules). The welcome and storage emails above link to Plans, and
+  `arcafold.com/help` (`screens/Help.tsx`, `site/help.ts`, prerendered) answers "How do I get
+  more storage?" and "Can I get a plan from the phone app?". The phone apps never link to it.
+  Plans and Payments, opened signed out or locked, go through log in or unlock and come back
+  (`next`).
+
 All of these use `app/use-checkout.tsx`, the same payment flow as Plans. None of them uses
 countdowns, made-up scarcity, a "most popular" claim or wording that shames saying no: India's
 dark pattern guidelines (CCPA, 2023) forbid them, and they don't fit a privacy product.
@@ -254,8 +261,10 @@ The main Worker runs `runBillingSweep` (`apps/api/src/billing-sweep.ts`) every h
 cron trigger (`wrangler.jsonc`). Each email goes once: `billing_notices` (migration 0034)
 records a key per account (`receipt:<payment>`, `failed:<source>:<paid until>`, and so on),
 and a send that fails lets its key go so the next hour tries again. Emails go to the account's
-address only, never mention a space, and carry no links but plain addresses of Plans and
-Payments (`apps/api/src/billing-mail.ts`). Dates are in India time.
+address only, never mention a space, and carry no sign-in links: the welcome and storage emails have a button to
+`https://arcafold.com/settings/plans`, where people still sign in themselves (the others give
+plain addresses of Plans and Payments, `apps/api/src/billing-mail.ts`). Dates are in India
+time.
 
 | Email                    | When                                                                                                      |
 | ------------------------ | --------------------------------------------------------------------------------------------------------- |
@@ -265,6 +274,10 @@ Payments (`apps/api/src/billing-mail.ts`). Dates are in India time.
 | Your plan has ended      | The last plan (and grace) ended 2 hours to 14 days ago, no subscription is live, and it's over 1 GB.      |
 | N months/days until …    | 60, 30 and 7 days before the newest uploads go. After a gap, only the latest one due is sent.             |
 | We deleted your newest … | After the hourly check deleted the newest uploads of an account whose three months were up.               |
+| Welcome to Arcafold      | Right after sign-up (web or phone), sent by `/auth/signup`. What Free includes, and where plans are.      |
+| You've used 80% …        | An upload takes an account on Free past 80% of 1 GB (`src/storage-notices.ts`). Once per account.         |
+| Your storage is full     | An account on Free already 90% full is turned away (413). Once per account.                               |
+| … is still full          | The hourly check, 7 days after "full", if it is still 90% full and on Free. Once; otherwise dropped.      |
 
 Without email set up (staging), the check still keeps the over-limit clock, and sends nothing.
 
