@@ -10,6 +10,7 @@ const sections = [
   { href: '/#device', label: 'Smart search' },
   { href: '/#sharing', label: 'Sharing' },
   { href: '/#how', label: 'How it works' },
+  { href: '/#pricing', label: 'Pricing' },
   { href: '/#faq', label: 'FAQ' },
 ];
 

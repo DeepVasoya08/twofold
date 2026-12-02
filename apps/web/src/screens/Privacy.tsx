@@ -87,9 +87,20 @@ export function Privacy() {
         </li>
         <li>
           <strong>Storage used</strong>: the total size of the encrypted files you’ve stored, to
-          enforce the {serviceFacts.storageLimit} limit.
+          enforce your plan’s limit ({serviceFacts.storageLimit} on Free).
         </li>
       </ul>
+      <h3>Your plan and payments</h3>
+      <p>
+        If you buy a plan, we keep which plan and billing period you chose, until when it’s paid
+        for, whether it renews, and for each payment its amount, date, status, refunds, our invoice
+        number and the kind of payment method (card, UPI or bank mandate). Payments are handled by
+        Razorpay: what you type into its payment window, such as card or UPI details, goes to
+        Razorpay and never to us. Razorpay knows your subscription only by a random reference we
+        make, never your email, name or account, and nothing about your libraries. We use these
+        records to give you the storage you paid for, show your payment history and invoices, and
+        send billing emails.
+      </p>
       <h3>Your devices</h3>
       <p>
         For each signed-in device we keep a random session id, a general device description made
@@ -238,9 +249,11 @@ export function Privacy() {
         Arcafold runs on <strong>Cloudflare</strong>, which hosts the app, its database and the
         encrypted file storage. The database and encrypted files are currently stored in{' '}
         {serviceFacts.dataRegion}. Cloudflare processes your IP address and request details to
-        deliver and protect the service, under its own privacy policy. We don’t use any other
-        service providers to handle your data. If you import from Google Photos, your device talks
-        to Google directly, under Google’s own privacy policy; that data doesn’t pass through us.
+        deliver and protect the service, under its own privacy policy. If you buy a plan,{' '}
+        <strong>Razorpay</strong> (Razorpay Software Private Limited, India) processes your payment
+        under its own privacy policy, as described above. We don’t use any other service providers
+        to handle your data. If you import from Google Photos, your device talks to Google directly,
+        under Google’s own privacy policy; that data doesn’t pass through us.
       </p>
       <p>
         We will only disclose information if the law requires it. What we can disclose is limited to
@@ -260,8 +273,10 @@ export function Privacy() {
         account in Settings. That deletes your account, its sessions, and the photos in every space
         your device has the keys for when you delete it. Encrypted data your device couldn’t delete
         (for example, a private space whose password wasn’t entered) can’t be decrypted by anyone,
-        and may stay in storage. Deleted data can also remain for up to 30 days in our backups and
-        our provider’s, which hold the same encrypted data and are themselves encrypted.
+        and may stay in storage. Payment records are kept after your account is deleted, for as long
+        as tax and accounting law requires (up to 8 years), without your email or name. Deleted data
+        can also remain for up to 30 days in our backups and our provider’s, which hold the same
+        encrypted data and are themselves encrypted.
       </p>
 
       <h2>Your rights</h2>

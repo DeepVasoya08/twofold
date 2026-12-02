@@ -709,6 +709,7 @@
 
 .how,
 .features,
+.pricing,
 .faq {
   max-width: 1180px;
   margin: 0 auto;
@@ -845,6 +846,67 @@
   line-height: 1.5;
 }
 
+/* Plans side by side */
+
+.pricing {
+  padding-top: 24px;
+}
+
+.pricing__grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 18px;
+  padding: 0;
+  list-style: none;
+}
+
+.price-card {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  padding: 24px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.price-card__name {
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.price-card__storage {
+  color: var(--accent-text);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.price-card__price {
+  margin-top: 10px;
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.price-card__price span {
+  color: var(--text-2);
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+.price-card__note,
+.pricing__fine {
+  color: var(--text-2);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.pricing__fine {
+  max-width: 720px;
+  margin-top: 22px;
+}
+
 /* Questions beside their heading */
 
 .faq {
@@ -950,6 +1012,10 @@
 }
 
 @media (max-width: 1024px) {
+  .pricing__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .features__grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -992,6 +1058,7 @@
 
   .how,
   .features,
+  .pricing,
   .faq {
     padding: 24px 20px 48px;
   }
@@ -1011,6 +1078,10 @@
 }
 
 @media (max-width: 520px) {
+  .pricing__grid {
+    grid-template-columns: 1fr;
+  }
+
   .features__grid {
     grid-template-columns: minmax(0, 1fr);
   }

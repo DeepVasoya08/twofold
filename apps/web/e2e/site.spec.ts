@@ -34,9 +34,33 @@ test.describe('without JavaScript, as a crawler sees it', () => {
     await expect(page.getByText(/storage total does count every space/)).toBeVisible();
     await expect(page.getByText(/whether you have a private space/)).toHaveCount(0);
 
+    await expect(
+      page.getByText(/Razorpay knows your subscription only by a random reference/),
+    ).toBeVisible();
+
     await page.goto('/terms');
     await expect(page).toHaveTitle('Terms of Use · Arcafold');
     await expect(page.getByRole('heading', { level: 1, name: 'Terms of Use' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: 'Plans and payments' })).toBeVisible();
+    await expect(page.getByText(/We don’t refund the unused part of a period/)).toBeVisible();
+  });
+
+  test('the landing page lists the plans and their prices', async ({ page }) => {
+    await page.goto('/');
+    const pricing = page.locator('#pricing');
+    await expect(
+      pricing.getByRole('heading', { level: 2, name: 'Every feature on every plan.' }),
+    ).toBeVisible();
+    await expect(pricing.getByRole('listitem')).toHaveCount(4);
+    await expect(pricing.getByRole('listitem').filter({ hasText: 'Plus' })).toContainText(
+      '₹119 a month',
+    );
+    await expect(pricing.getByRole('listitem').filter({ hasText: 'Plus' })).toContainText(
+      '₹1,309 a year',
+    );
+    await expect(pricing.getByRole('listitem').filter({ hasText: 'Max' })).toContainText(
+      'Monthly only, for now.',
+    );
   });
 
   test('app screens get the plain shell, kept out of search results', async ({ page }) => {

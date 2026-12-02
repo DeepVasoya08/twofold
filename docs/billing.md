@@ -266,6 +266,7 @@ Decided 2026-12-01. When an account's last paid plan has ended and it stores mor
 
 ## Still to come
 
-Yearly Max as a one-time payment, a public Plans page for people who aren't signed in, the
-phone apps' plan display, and the Privacy wording for payments. Refund and dispute
-rules aren't decided yet.
+Yearly Max as a one-time payment (parked by Deepu on 2026-12-02; Max is monthly only), the
+phone apps' plan display, and live Razorpay keys (test mode until Deepu says). The landing
+page lists the plans (`#pricing`), and the Terms (`/terms#plans`) and Privacy Policy cover
+payments, Razorpay and refunds.

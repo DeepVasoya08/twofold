@@ -7,6 +7,9 @@ import { SiteFooter, SiteHeader } from '../components/SiteChrome';
 import { landscapeDataUri } from '../mock/art';
 import type { Palette } from '../mock/art';
 import type { Person } from '../mock/data';
+import { PAID_PLAN_IDS, PLAN_PRICES_INR, isSubscribable } from '@arcafold/types';
+
+import { PLAN_NAMES, formatInr, storageLine } from '../lib/billing';
 import { faq } from '../site/faq';
 
 import './welcome.css';
@@ -481,6 +484,47 @@ export function Welcome() {
               </li>
             ))}
           </ul>
+        </section>
+
+        <section id="pricing" className="pricing" aria-labelledby="pricing-title">
+          <div className="section-head">
+            <span className="eyebrow">Pricing</span>
+            <h2 id="pricing-title" className="section-title">
+              Every feature on every plan.
+            </h2>
+            <p className="section-lede">
+              Plans only change how much you can store, across your library and private space.
+              Prices include GST.
+            </p>
+          </div>
+          <ul className="pricing__grid">
+            <li className="price-card">
+              <h3 className="price-card__name">{PLAN_NAMES.free}</h3>
+              <p className="price-card__storage">{storageLine('free')}</p>
+              <p className="price-card__price">₹0</p>
+              <p className="price-card__note">Free for as long as you like.</p>
+            </li>
+            {PAID_PLAN_IDS.map((plan) => (
+              <li key={plan} className="price-card">
+                <h3 className="price-card__name">{PLAN_NAMES[plan]}</h3>
+                <p className="price-card__storage">{storageLine(plan)}</p>
+                <p className="price-card__price">
+                  {formatInr(PLAN_PRICES_INR[plan].monthly)}
+                  <span> a month</span>
+                </p>
+                <p className="price-card__note">
+                  {isSubscribable(plan, 'yearly')
+                    ? `Or ${formatInr(PLAN_PRICES_INR[plan].yearly)} a year: 12 months for the price of 11.`
+                    : 'Monthly only, for now.'}
+                </p>
+              </li>
+            ))}
+          </ul>
+          <p className="pricing__fine">
+            Start on Free, then choose a plan from Settings on the web. Paid in India by UPI, card
+            or netbanking through Razorpay. Cancel any time and keep your plan until the end of what
+            you paid for.
+          </p>
         </section>
 
         <section id="faq" className="faq" aria-labelledby="faq-title">
