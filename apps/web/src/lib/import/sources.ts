@@ -1,19 +1,12 @@
 import { ZipError, listZip, readZipEntry } from '../zip-reader';
-import { isVideo, photoTypeOf } from './takeout';
-import type { ImportSource } from './takeout';
+import { isExportFile } from '@arcafold/core/import/plan';
+import type { ImportSource } from '@arcafold/core/import/takeout';
 
 /**
  * Turns what the person picked (Takeout zips, or the folder they unzipped) into the files of
  * an export, without reading any photo yet. Only photos, videos, and the JSON and CSV files
  * that carry their details, are kept.
  */
-
-function wanted(path: string): boolean {
-  const lower = path.toLowerCase();
-  return (
-    photoTypeOf(path) !== null || isVideo(path) || lower.endsWith('.json') || lower.endsWith('.csv')
-  );
-}
 
 export function isZip(file: File): boolean {
   return file.name.toLowerCase().endsWith('.zip');
@@ -29,7 +22,7 @@ export async function zipSources(zip: File): Promise<ImportSource[]> {
     throw error;
   }
   return entries
-    .filter((entry) => wanted(entry.name))
+    .filter((entry) => isExportFile(entry.name))
     .map((entry) => ({
       path: entry.name,
       size: entry.size,
@@ -41,7 +34,7 @@ export async function zipSources(zip: File): Promise<ImportSource[]> {
 export function fileSources(files: readonly File[]): ImportSource[] {
   return files
     .map((file) => ({ file, path: file.webkitRelativePath || file.name }))
-    .filter(({ path }) => wanted(path))
+    .filter(({ path }) => isExportFile(path))
     .map(({ file, path }) => ({
       path,
       size: file.size,

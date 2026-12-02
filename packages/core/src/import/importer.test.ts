@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import type { ImportItem } from '../lib/import/takeout';
+import type { ImportItem } from './takeout';
 import { Importer, SHOW_EVERY } from './importer';
 import type { ImportJob, ImporterDeps } from './importer';
-import type { Album, Photo } from '@arcafold/core/library/model';
-import { FormError } from '@arcafold/core/errors';
+import type { Album, Photo } from '../library/model';
+import { FormError } from '../errors';
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 

@@ -1,4 +1,4 @@
-import { PICKER_SCOPE } from '../lib/import/google-picker';
+import { PICKER_SCOPE } from '@arcafold/core/import/google-picker';
 
 /**
  * Signs in to Google for the Photos Picker, in a window of its own so the open vault (whose

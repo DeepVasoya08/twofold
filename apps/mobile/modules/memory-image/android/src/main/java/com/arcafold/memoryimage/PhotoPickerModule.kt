@@ -21,14 +21,41 @@ import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.jni.ArrayBuffer
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import android.os.ParcelFileDescriptor
 import java.io.ByteArrayOutputStream
+import java.io.FilterInputStream
+import java.io.InputStream
 import java.nio.ByteBuffer
+import java.util.zip.CRC32
+import java.util.zip.DataFormatException
+import java.util.zip.Inflater
 
 private const val PICK_REQUEST = 0xA5D0
 private const val PICK_MAX = 100
 private const val DELETE_REQUEST = 0xA5D1
 private const val PICK_FILES_REQUEST = 0xA5D2
 private const val PICKER_AUTHORITY = "com.android.providers.media.photopicker"
+/** The most read from a zip at once for its directory, as the shared reader allows. */
+private const val MAX_RANGE = 256L * 1024 * 1024 + 128 * 1024
+/** The biggest file read out of a zip, as the shared reader allows. */
+private const val MAX_ENTRY = 512L * 1024 * 1024
+
+/** Reads at most `left` bytes of `input`, then says it has ended. */
+private class LimitedInput(input: InputStream, private var left: Long) : FilterInputStream(input) {
+  override fun read(): Int {
+    if (left <= 0) return -1
+    val byte = super.read()
+    if (byte >= 0) left -= 1
+    return byte
+  }
+
+  override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+    if (left <= 0) return -1
+    val read = super.read(buffer, offset, minOf(length.toLong(), left).toInt())
+    if (read > 0) left -= read
+    return read
+  }
+}
 
 /**
  * Picks photos with Android's own photo picker and reads them for upload, all in memory:
@@ -149,6 +176,68 @@ class PhotoPickerModule : Module() {
       }
     }
 
+    /** A picked file's size in bytes, as its storage says (0 if it won't say). */
+    AsyncFunction("sizeAsync") { uri: String ->
+      val parsed = Uri.parse(uri)
+      val fromDescriptor =
+        try {
+          resolver.openFileDescriptor(parsed, "r")?.use { it.statSize } ?: -1L
+        } catch (error: Exception) {
+          -1L
+        }
+      (if (fromDescriptor >= 0) fromDescriptor else (describe(parsed)["size"] as Double).toLong()).toDouble()
+    }
+
+    /**
+     * The bytes of a picked file from `start` up to `end`, read from where it is (a zip export
+     * isn't copied anywhere), for reading a zip's directory.
+     */
+    AsyncFunction("rangeAsync") { uri: String, start: Double, end: Double ->
+      val length = (end - start).toLong()
+      if (start < 0 || length < 0 || length > MAX_RANGE) {
+        throw CodedException("ERR_RANGE", "That part of the file can't be read.", null)
+      }
+      val bytes = ByteArray(length.toInt())
+      openAt(Uri.parse(uri), start.toLong()).use { readFully(it, bytes) }
+      val buffer = ByteBuffer.allocateDirect(bytes.size).put(bytes)
+      bytes.fill(0)
+      buffer.flip()
+      ArrayBuffer(buffer)
+    }
+
+    /**
+     * One file out of a picked zip: its data runs from `start` up to `end`, stored (method 0)
+     * or deflated (8). It's undone here, in memory, and checked against its size and CRC-32;
+     * anything that doesn't match is turned away as damaged.
+     */
+    AsyncFunction("unpackAsync") { uri: String, start: Double, end: Double, method: Int, size: Double, crc: Double ->
+      val length = (end - start).toLong()
+      val expected = size.toLong()
+      if (start < 0 || length < 0 || expected < 0 || expected > MAX_ENTRY || (method != 0 && method != 8)) {
+        throw CodedException("ERR_ZIP_DAMAGED", "This zip file is damaged.", null)
+      }
+      val out = ByteArray(expected.toInt())
+      openAt(Uri.parse(uri), start.toLong()).use { input ->
+        val limited = LimitedInput(input, length)
+        if (method == 0) {
+          if (length != expected) throw CodedException("ERR_ZIP_DAMAGED", "This zip file is damaged.", null)
+          readFully(limited, out)
+        } else {
+          inflateInto(limited, out)
+        }
+      }
+      val check = CRC32()
+      check.update(out)
+      if (check.value != crc.toLong()) {
+        out.fill(0)
+        throw CodedException("ERR_ZIP_DAMAGED", "This zip file is damaged.", null)
+      }
+      val buffer = ByteBuffer.allocateDirect(out.size).put(out)
+      out.fill(0)
+      buffer.flip()
+      ArrayBuffer(buffer)
+    }
+
     /** The picked photo's own bytes, untouched. */
     AsyncFunction("readAsync") { uri: String ->
       val bytes =
@@ -199,6 +288,92 @@ class PhotoPickerModule : Module() {
       jpeg.fill(0)
       buffer.flip()
       mapOf("thumb" to ArrayBuffer(buffer), "width" to width, "height" to height)
+    }
+  }
+
+  /**
+   * A picked file, ready to read from `start`: it seeks where the storage allows (a file on
+   * the phone) and otherwise reads up to there (slow, but it works for any provider).
+   */
+  private fun openAt(uri: Uri, start: Long): InputStream {
+    try {
+      val descriptor = resolver.openFileDescriptor(uri, "r")
+      if (descriptor != null) {
+        val input = ParcelFileDescriptor.AutoCloseInputStream(descriptor)
+        try {
+          input.channel.position(start)
+          return input
+        } catch (error: Exception) {
+          input.close()
+        }
+      }
+    } catch (error: Exception) {
+      // Not a seekable file: read up to `start` instead.
+    }
+    val input =
+      resolver.openInputStream(uri)
+        ?: throw CodedException("ERR_READ", "That file couldn't be read.", null)
+    var left = start
+    val skipBuffer = ByteArray(64 * 1024)
+    while (left > 0) {
+      val skipped = input.skip(left)
+      if (skipped > 0) {
+        left -= skipped
+        continue
+      }
+      val read = input.read(skipBuffer, 0, minOf(skipBuffer.size.toLong(), left).toInt())
+      if (read < 0) {
+        input.close()
+        throw CodedException("ERR_ZIP_DAMAGED", "This zip file is damaged.", null)
+      }
+      left -= read
+    }
+    return input
+  }
+
+  private fun readFully(input: InputStream, into: ByteArray) {
+    var at = 0
+    while (at < into.size) {
+      val read = input.read(into, at, into.size - at)
+      if (read < 0) throw CodedException("ERR_ZIP_DAMAGED", "This zip file is damaged.", null)
+      at += read
+    }
+  }
+
+  /** Undoes raw deflate into `out`, which must come out exactly full, and no more. */
+  private fun inflateInto(input: InputStream, out: ByteArray) {
+    val damaged = { CodedException("ERR_ZIP_DAMAGED", "This zip file is damaged.", null) }
+    val inflater = Inflater(true)
+    val chunk = ByteArray(64 * 1024)
+    var at = 0
+    var ended = false
+    try {
+      while (!inflater.finished()) {
+        if (inflater.needsInput()) {
+          if (ended) break
+          val read = input.read(chunk)
+          if (read < 0) {
+            // Raw deflate may want one byte past the data: a spare byte stands in for it.
+            ended = true
+            inflater.setInput(ByteArray(1))
+          } else {
+            inflater.setInput(chunk, 0, read)
+          }
+          continue
+        }
+        if (inflater.needsDictionary()) break
+        if (at == out.size) {
+          // Anything past the stated size means the zip says the wrong size.
+          if (inflater.inflate(ByteArray(1)) > 0) throw damaged()
+          continue
+        }
+        at += inflater.inflate(out, at, out.size - at)
+      }
+      if (!inflater.finished() || at != out.size) throw damaged()
+    } catch (error: DataFormatException) {
+      throw CodedException("ERR_ZIP_DAMAGED", "This zip file is damaged.", error)
+    } finally {
+      inflater.end()
     }
   }
 

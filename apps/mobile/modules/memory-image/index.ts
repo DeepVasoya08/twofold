@@ -15,6 +15,16 @@ interface MemoryImageModule {
    * (a canvas setTransform's a, b, c, d, e, f), for the AI models; `smooth` shrinks well.
    */
   drawAsync(id: string, size: number, transform: number[], smooth: boolean): Promise<ArrayBuffer>;
+  /**
+   * A JPEG preview made in memory, upright, no larger than `maxSide`, and the image's own
+   * width and height: for a photo whose bytes are already here (an import). Rejects for
+   * bytes that aren't a picture.
+   */
+  previewAsync(
+    id: string,
+    maxSide: number,
+    quality: number,
+  ): Promise<{ thumb: ArrayBuffer; width: number; height: number }>;
 }
 
 /**
@@ -74,6 +84,23 @@ interface PhotoPickerModule {
   pdfPreviewAsync(uri: string, maxSide: number, quality: number): Promise<ArrayBuffer | null>;
   /** The photo's own bytes, untouched. */
   readAsync(uri: string): Promise<ArrayBuffer>;
+  /** A picked file's size in bytes, as its storage says (0 if it won't say). */
+  sizeAsync(uri: string): Promise<number>;
+  /** A picked file's bytes from `start` up to `end`, read where it is (a zip's directory). */
+  rangeAsync(uri: string, start: number, end: number): Promise<ArrayBuffer>;
+  /**
+   * One file out of a picked zip, whose data runs from `start` up to `end`: stored (method 0)
+   * or deflated (8), undone in memory and checked against its size and CRC-32. Rejects if
+   * anything doesn't match.
+   */
+  unpackAsync(
+    uri: string,
+    start: number,
+    end: number,
+    method: number,
+    size: number,
+    crc: number,
+  ): Promise<ArrayBuffer>;
   /** A JPEG preview made in memory, upright, and the photo's own width and height. */
   previewAsync(
     uri: string,

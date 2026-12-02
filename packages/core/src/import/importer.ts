@@ -1,9 +1,9 @@
-import type { ImportItem } from '../lib/import/takeout';
-import { canStartUpload } from '@arcafold/core/upload/queue';
-import type { InFlight } from '@arcafold/core/upload/queue';
-import type { Album, Photo } from '@arcafold/core/library/model';
-import { errorMessage } from '@arcafold/core/errors';
-import type { NewPhoto } from '@arcafold/core/library/space-store';
+import type { ImportItem } from './takeout';
+import { canStartUpload } from '../upload/queue';
+import type { InFlight } from '../upload/queue';
+import type { Album, Photo } from '../library/model';
+import { errorMessage } from '../errors';
+import type { NewPhoto } from '../library/space-store';
 
 /**
  * Runs an import into the open space, kept outside React like the upload queue, so moving

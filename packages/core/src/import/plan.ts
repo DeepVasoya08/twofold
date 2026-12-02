@@ -1,5 +1,5 @@
 import { planApple } from './apple';
-import { planTakeout } from './takeout';
+import { isVideo, photoTypeOf, planTakeout } from './takeout';
 import type { ImportPlan, ImportSource } from './takeout';
 
 /** Where an export came from, as far as its files tell. */
@@ -27,4 +27,15 @@ export async function planExport(
   const kind = exportKind(sources);
   const plan = kind === 'google' ? planTakeout(sources) : await planApple(sources);
   return { ...plan, kind };
+}
+
+/**
+ * Whether a file in an export is worth keeping: photos, videos (to count them), and the JSON
+ * and CSV files that carry their details. Everything else is left out before planning.
+ */
+export function isExportFile(path: string): boolean {
+  const lower = path.toLowerCase();
+  return (
+    photoTypeOf(path) !== null || isVideo(path) || lower.endsWith('.json') || lower.endsWith('.csv')
+  );
 }

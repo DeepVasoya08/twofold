@@ -1,3 +1,7 @@
+import { crc32 } from '@arcafold/core/zip/crc32';
+
+export { crc32 };
+
 /**
  * A small zip writer for saving many photos as one file. Entries are stored as they are (no
  * compression: photos are already compressed), with UTF-8 names and their own dates. The
@@ -29,28 +33,6 @@ const VERSION = 20;
 /** General purpose flag bit 11: names are UTF-8. */
 const UTF8_NAMES = 0x0800;
 const STORED = 0;
-
-let crcTable: Uint32Array | null = null;
-
-function table(): Uint32Array {
-  if (crcTable) return crcTable;
-  const made = new Uint32Array(256);
-  for (let n = 0; n < 256; n += 1) {
-    let c = n;
-    for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-    made[n] = c >>> 0;
-  }
-  crcTable = made;
-  return made;
-}
-
-/** The CRC-32 (IEEE 802.3, as zip uses it) of `data`. */
-export function crc32(data: Uint8Array): number {
-  const lookup = table();
-  let crc = 0xffffffff;
-  for (const byte of data) crc = (lookup[(crc ^ byte) & 0xff] ?? 0) ^ (crc >>> 8);
-  return (crc ^ 0xffffffff) >>> 0;
-}
 
 /** Makes an entry, working out its CRC-32 now (a pass over the bytes). */
 export function zipEntry(name: string, data: Uint8Array<ArrayBuffer>, modified: Date): ZipEntry {

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { PICKER_SCOPE } from '../lib/import/google-picker';
+import { PICKER_SCOPE } from '@arcafold/core/import/google-picker';
 import {
   GOOGLE_REDIRECT_PATH,
   finishGoogleSignIn,

@@ -473,7 +473,7 @@ quickest way first, and keeps a whole-library export, which also brings albums, 
   signs in with Google in a window of its own (`app/google-sign-in.ts`), taps "Choose photos
   in Google Photos" to pick up to 2,000 photos in Google Photos (its app on phones), and
   comes back; the page has been asking Google whether the picking is done
-  (`lib/import/google-picker.ts`). The picked photos then go through the import below, each
+  (`packages/core/src/import/google-picker.ts`). The picked photos then go through the import below, each
   downloaded from Google straight into the browser, dated by Google's `createTime`. Albums
   don't come over this way, and videos are skipped. The finished pick is ended at Google.
   The button only shows when the deployment has a Google OAuth client
@@ -486,12 +486,14 @@ quickest way first, and keeps a whole-library export, which also brings albums, 
   Unmodified Originals into a folder. A zip of photos downloaded from iCloud.com works too.
 
 The person then picks every zip ("Choose zip files") or the folder ("Choose a folder").
-Which kind of export it is comes from its files, not the tab (`lib/import/plan.ts`). The
-export never leaves the device: `lib/zip-reader.ts` opens zips there, reading only each
+Which kind of export it is comes from its files, not the tab (`plan.ts`). The import logic is shared with the
+phone app in `packages/core/src/import/`; the files named below without a folder live there.
+The export never leaves the device: `lib/zip-reader.ts` opens zips there (through the
+shared `@arcafold/core/zip/reader`), reading only each
 zip's directory and then one photo at a time from the file on disk, so a 50 GB export
 doesn't have to fit in memory.
 
-`lib/import/takeout.ts` works out what's in the export from paths and sizes alone. Year
+`takeout.ts` works out what's in the export from paths and sizes alone. Year
 folders ("Photos from 2019", and the same in a few other languages) give each photo a year;
 any other folder is an album, except Trash, Bin and Locked Folder, whose photos are never
 imported. A photo in an album is also in its year folder, so photos are matched by name and
@@ -502,7 +504,7 @@ Videos are counted and skipped, since Arcafold can't store videos yet. In either
 a clip next to a photo of the same name (a Live Photo's IMG_0001.MOV beside IMG_0001.HEIC) is
 the photo's moving part: the still comes in and the clip is left out without being counted.
 
-`lib/import/apple.ts` reads Apple's exports. A copy of iCloud Photos comes in parts ("iCloud
+`apple.ts` reads Apple's exports. A copy of iCloud Photos comes in parts ("iCloud
 Photos Part 1 of 3"), each with a "Photo Details" CSV giving every photo's date (in GMT,
 "Monday March 26,2018 9:12 PM GMT"), and whether it is a favorite, hidden or deleted, plus an
 "Albums" folder with a CSV per album listing its photos by name. Deleted photos are never
@@ -513,11 +515,11 @@ dated by their EXIF (a file's own date is often when it was exported), and its f
 treated as albums.
 
 The screen then lists the export's years (or "All photos" when it has none) with their photo
-counts and about how much each takes up once stored (`lib/import/selection.ts`), and ticks
+counts and about how much each takes up once stored (`selection.ts`), and ticks
 the newest years that fit in the account's free space. Import stays off while the ticked
 years don't fit. Starting makes the export's albums first (reusing an album of the same
 title already in the space, so a second go doesn't make duplicates). The import then runs in
-`app/importer.ts`, which `app/imports.tsx` provides for as long as the vault is open, so the
+`importer.ts`, which `app/imports.tsx` provides for as long as the vault is open, so the
 person can move around the app while it runs. Each photo is read from the zip, then
 fingerprinted (see `docs/security.md`). A photo the space already has is skipped and only
 added to its albums. Any other photo is given a preview and dated, using its own EXIF date

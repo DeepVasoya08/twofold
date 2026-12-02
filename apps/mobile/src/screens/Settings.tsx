@@ -364,6 +364,7 @@ export function Settings({
   onBackedUp,
   onShare,
   onJoin,
+  onImport,
 }: {
   session: Session;
   /** Face grouping and Smart search on this phone. */
@@ -375,6 +376,8 @@ export function Settings({
   onShare: () => void;
   /** Opens the screen for entering an invite code. */
   onJoin: () => void;
+  /** Opens the screen for importing from Google Photos or Apple Photos. */
+  onImport: () => void;
 }) {
   const {
     space,
@@ -614,6 +617,23 @@ export function Settings({
             <Backup session={session} palette={palette} onBackedUp={onBackedUp} />
           </Section>
         ) : null}
+
+        <Section title="Import" palette={palette}>
+          <Row
+            title="Import photos"
+            icon="upload"
+            detail="Bring your photos and albums over from Google Photos or Apple Photos."
+            palette={palette}
+            action={
+              <PillButton
+                label="Open"
+                accessibilityLabel="Import photos"
+                palette={palette}
+                onPress={onImport}
+              />
+            }
+          />
+        </Section>
 
         <Section title="Smart features" palette={palette}>
           <SmartSettings smart={smart} palette={palette} />

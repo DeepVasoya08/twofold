@@ -91,6 +91,12 @@ interface AccountValue {
    * locks the moment it's back.
    */
   onSystemScreen: <T>(task: () => Promise<T>) => Promise<T>;
+  /**
+   * Keeps the app from locking by itself while something long runs (an import), as the web
+   * does: on screen or in the background, until the returned function is called. Locking by
+   * hand still locks.
+   */
+  holdLock: () => () => void;
   /** The account fingerprint and face unlock is on for here, or null. */
   biometricFor: string | null;
   /** Signs in or unlocks the main library with a fingerprint or face, without the password. */
@@ -152,6 +158,8 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   const lastTouch = useRef(0);
   /** How many system screens may be over the app now, so leaving doesn't lock. */
   const systemScreens = useRef(0);
+  /** How many long tasks are keeping the app from locking by itself. */
+  const lockHolds = useRef(0);
   /** When the app left for a system screen, while it's away. */
   const leftAt = useRef<number | null>(null);
   const [biometricFor, setBiometricFor] = useState<string | null>(null);
@@ -268,7 +276,9 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       } else if (next === 'active') {
         const away = leftAt.current;
         leftAt.current = null;
-        if (away !== null) {
+        if (lockHolds.current > 0) {
+          lastTouch.current = now;
+        } else if (away !== null) {
           if (lockOnReturn(away, now)) lock();
           else lastTouch.current = now;
         } else if (idleTooLong(lastTouch.current, now, autoLock)) {
@@ -285,7 +295,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!unlocked) return;
     const timer = setInterval(() => {
-      if (systemScreens.current > 0) return;
+      if (systemScreens.current > 0 || lockHolds.current > 0) return;
       if (idleTooLong(lastTouch.current, Date.now(), autoLock)) lock();
     }, IDLE_CHECK_MS);
     return () => {
@@ -396,6 +406,17 @@ export function AccountProvider({ children }: { children: ReactNode }) {
           systemScreens.current -= 1;
           lastTouch.current = Date.now();
         }
+      },
+      holdLock: () => {
+        lockHolds.current += 1;
+        let held = true;
+        return () => {
+          if (!held) return;
+          held = false;
+          lockHolds.current -= 1;
+          // The minutes start again from here, not from the last touch before it.
+          lastTouch.current = Date.now();
+        };
       },
       biometricFor,
       unlockWithBiometrics: async () => {

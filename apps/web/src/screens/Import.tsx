@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { useImports } from '../app/imports';
-import type { ImportJob } from '../app/importer';
+import type { ImportJob } from '@arcafold/core/import/importer';
 import { Link, useRouter } from '../app/router';
 import { paths } from '../app/routes';
 import { useStorageLimit, useStorageUsage } from '../app/storage';
@@ -20,9 +20,9 @@ import {
   pickedItems,
   yearGroups,
   yearsThatFit,
-} from '../lib/import/selection';
-import { planExport } from '../lib/import/plan';
-import type { ImportPlan } from '../lib/import/takeout';
+} from '@arcafold/core/import/selection';
+import { planExport } from '@arcafold/core/import/plan';
+import type { ImportPlan } from '@arcafold/core/import/takeout';
 import { formatBytes } from '../lib/storage-usage';
 import { errorMessage } from '@arcafold/core/errors';
 import type { Album } from '@arcafold/core/library/model';
