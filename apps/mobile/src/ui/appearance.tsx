@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import type { ReactNode } from 'react';
 import { File, Paths } from 'expo-file-system';
 
+import { VIEW_COLUMNS, clampColumns, viewForColumns } from '../library/grid-zoom';
 import type { PhotoView } from '../library/layout';
 import { DEFAULT_APPEARANCE, cleanAppearance } from './appearance-settings';
 import type {
@@ -14,7 +15,10 @@ import type {
 
 interface AppearanceValue extends AppearanceSettings {
   setTheme: (theme: ThemeChoice) => void;
+  /** Picking Grid or Compact also sets how many across; Uncropped keeps the size. */
   setPhotoView: (view: PhotoView) => void;
+  /** A pinch: how many across, with Grid or Compact ticked to match. */
+  setPhotoColumns: (columns: number) => void;
   setAlbumView: (view: AlbumView) => void;
   setFileView: (view: FileView) => void;
   setPeopleView: (view: PeopleView) => void;
@@ -24,6 +28,7 @@ const Appearance = createContext<AppearanceValue>({
   ...DEFAULT_APPEARANCE,
   setTheme: () => undefined,
   setPhotoView: () => undefined,
+  setPhotoColumns: () => undefined,
   setAlbumView: () => undefined,
   setFileView: () => undefined,
   setPeopleView: () => undefined,
@@ -71,7 +76,15 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
         change({ theme });
       },
       setPhotoView: (photoView: PhotoView) => {
-        change({ photoView });
+        change(
+          photoView === 'uncropped'
+            ? { photoView }
+            : { photoView, photoColumns: VIEW_COLUMNS[photoView] },
+        );
+      },
+      setPhotoColumns: (columns: number) => {
+        const photoColumns = clampColumns(columns);
+        change({ photoColumns, photoView: viewForColumns(settings.photoView, photoColumns) });
       },
       setAlbumView: (albumView: AlbumView) => {
         change({ albumView });

@@ -1,21 +1,14 @@
+import { clampColumns, uncroppedRow } from './grid-zoom';
 import type { TimelineRow } from './timeline';
 
 /**
  * How photo grids are laid out on this phone, as the web's View buttons: square tiles four
- * across, smaller squares six across, or rows of photos each in its own shape.
+ * across, smaller squares six across, or rows of photos each in its own shape. A pinch then
+ * changes how many fit across (see grid-zoom.ts).
  */
 export type PhotoView = 'grid' | 'compact' | 'uncropped';
 
 export const PHOTO_VIEWS: readonly PhotoView[] = ['grid', 'compact', 'uncropped'];
-
-/** Tiles across for each square view. */
-export const VIEW_COLUMNS: Record<Exclude<PhotoView, 'uncropped'>, number> = {
-  grid: 4,
-  compact: 6,
-};
-
-/** The height the uncropped view aims for before rows are stretched to the full width. */
-export const UNCROPPED_ROW = 150;
 
 /** A row of tiles as drawn: each tile's width, and the row's height. */
 export interface LaidRow {
@@ -31,7 +24,8 @@ export type LaidOutRow = Extract<TimelineRow, { kind: 'month' }> | LaidRow;
 /**
  * Lays grid rows out for a view and screen width: the photos between month headings are
  * regrouped into rows of the view's shape, in the same order, so callers build rows once.
- * `aspect` gives a photo's width over its height (1 when unknown).
+ * `aspect` gives a photo's width over its height (1 when unknown). `columns` is how many
+ * squares fit across, and sets the height the uncropped view aims for.
  */
 export function layOut(
   rows: readonly TimelineRow[],
@@ -39,7 +33,10 @@ export function layOut(
   width: number,
   gap: number,
   aspect: (photoId: string) => number,
+  columns: number,
 ): LaidOutRow[] {
+  const across = clampColumns(columns);
+  const aim = uncroppedRow(width, across);
   const out: LaidOutRow[] = [];
   let run: string[] = [];
   let runKey = '';
@@ -47,8 +44,8 @@ export function layOut(
     if (run.length === 0) return;
     out.push(
       ...(view === 'uncropped'
-        ? justify(run, runKey, width, gap, aspect)
-        : squares(run, runKey, VIEW_COLUMNS[view], width, gap)),
+        ? justify(run, runKey, width, gap, aspect, aim)
+        : squares(run, runKey, across, width, gap)),
     );
     run = [];
   };
@@ -98,6 +95,7 @@ function justify(
   width: number,
   gap: number,
   aspect: (photoId: string) => number,
+  aim: number,
 ): LaidRow[] {
   const rows: LaidRow[] = [];
   let ids: string[] = [];
@@ -106,7 +104,7 @@ function justify(
   const finish = (last: boolean) => {
     const room = width - gap * (ids.length - 1);
     const total = shapes.reduce((sum, shape) => sum + shape, 0);
-    const height = last ? Math.min(UNCROPPED_ROW, room / total) : room / total;
+    const height = last ? Math.min(aim, room / total) : room / total;
     const widths = shapes.map((shape) => Math.floor(shape * height));
     if (!last) {
       // Rounding down leaves a few pixels; the last tile takes them so the row ends flush.
@@ -125,7 +123,7 @@ function justify(
     ids.push(photoId);
     shapes.push(aspect(photoId));
     const total = shapes.reduce((sum, shape) => sum + shape, 0);
-    if (total * UNCROPPED_ROW + gap * (ids.length - 1) >= width) {
+    if (total * aim + gap * (ids.length - 1) >= width) {
       finish(false);
       ids = [];
       shapes = [];

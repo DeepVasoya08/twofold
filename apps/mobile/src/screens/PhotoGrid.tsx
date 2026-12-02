@@ -1,6 +1,6 @@
 import { FlashList } from '@shopify/flash-list';
-import type { ViewToken } from '@shopify/flash-list';
-import { memo, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import type { FlashListRef, ViewToken } from '@shopify/flash-list';
+import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactElement } from 'react';
 import { Animated, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import type { RefreshControlProps } from 'react-native';
@@ -16,6 +16,7 @@ import { useFloatSpace } from '../ui/float-space';
 import { Icon } from '../ui/icons';
 import { usePalette } from '../ui/theme';
 import type { Palette } from '../ui/theme';
+import { PinchSteps, useGridPinch } from './grid-pinch';
 
 const GAP = 2;
 /** How far a chosen photo shrinks in from its tile's edges. */
@@ -237,7 +238,8 @@ function MonthHeading({
  * Photos by month, laid out as chosen with the View button (Grid, Compact or Uncropped), with
  * previews downloaded and decrypted as they come near the screen. Tapping a photo opens it,
  * or, while choosing (`chosen` is set), ticks it; a long press (`onLongPress`) starts
- * selecting.
+ * selecting. Pinching changes how many fit across, in every photo grid at once, and the
+ * photo at the top of the screen stays there.
  */
 export function PhotoGrid({
   rows,
@@ -271,23 +273,48 @@ export function PhotoGrid({
 }) {
   const palette = usePalette();
   const { width } = useWindowDimensions();
-  const { photoView } = useAppearance();
+  const { photoView, photoColumns, setPhotoColumns } = useAppearance();
   const tabSpace = useFloatSpace();
   const floatSpace = floatOverride ?? tabSpace;
   const aspect = useContext(PhotoAspects);
   const laid = useMemo(
-    () => layOut(rows, photoView, width, gap, aspect),
-    [rows, photoView, width, gap, aspect],
+    () => layOut(rows, photoView, width, gap, aspect, photoColumns),
+    [rows, photoView, width, gap, aspect, photoColumns],
   );
+
+  const list = useRef<FlashListRef<LaidOutRow>>(null);
+  // The first photo on screen, so a pinch keeps it in view as the rows change around it.
+  const topPhoto = useRef<string | null>(null);
+  const keepTop = useRef(false);
 
   // Previews actually on screen jump the queue ahead of those just drawn off screen.
   const onViewableItemsChanged = useCallback(
     ({ viewableItems }: { viewableItems: ViewToken<LaidOutRow>[] }) => {
-      const onScreen = photosInRows(viewableItems.map((token) => token.item));
+      const seen = viewableItems.map((token) => token.item);
+      const onScreen = photosInRows(seen);
       if (onScreen.length > 0) requestThumbs(onScreen, true);
+      if (!keepTop.current) topPhoto.current = onScreen[0] ?? null;
     },
     [requestThumbs],
   );
+
+  const onColumns = useCallback(
+    (columns: number) => {
+      keepTop.current = true;
+      setPhotoColumns(columns);
+    },
+    [setPhotoColumns],
+  );
+  const pinch = useGridPinch(photoColumns, onColumns);
+
+  useEffect(() => {
+    if (!keepTop.current) return;
+    keepTop.current = false;
+    const photoId = topPhoto.current;
+    if (!photoId) return;
+    const index = laid.findIndex((row) => row.kind === 'tiles' && row.photoIds.includes(photoId));
+    if (index >= 0) void list.current?.scrollToIndex({ index, animated: false });
+  }, [laid]);
 
   const renderItem = useCallback(
     ({ item }: { item: LaidOutRow }) =>
@@ -311,22 +338,33 @@ export function PhotoGrid({
   );
 
   return (
-    <FlashList
-      data={laid}
-      renderItem={renderItem}
-      keyExtractor={(row) => row.key}
-      getItemType={(row) => row.kind}
-      extraData={[thumbs, chosen]}
-      onViewableItemsChanged={onViewableItemsChanged}
-      ListHeaderComponent={header}
-      ListFooterComponent={footer}
-      {...(refreshControl && { refreshControl })}
-      contentContainerStyle={{ paddingBottom: bottomPadding + floatSpace }}
-    />
+    <View style={styles.fill}>
+      <Animated.View
+        style={[styles.fill, { transform: [{ scale: pinch.scale }] }]}
+        {...pinch.handlers}
+      >
+        <FlashList
+          ref={list}
+          data={laid}
+          renderItem={renderItem}
+          keyExtractor={(row) => row.key}
+          getItemType={(row) => row.kind}
+          extraData={[thumbs, chosen]}
+          onViewableItemsChanged={onViewableItemsChanged}
+          ListHeaderComponent={header}
+          ListFooterComponent={footer}
+          scrollEnabled={!pinch.pinching}
+          {...(refreshControl && { refreshControl })}
+          contentContainerStyle={{ paddingBottom: bottomPadding + floatSpace }}
+        />
+      </Animated.View>
+      {pinch.pinching ? <PinchSteps columns={photoColumns} palette={palette} /> : null}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  fill: { flex: 1 },
   month: {
     flexDirection: 'row',
     alignItems: 'baseline',

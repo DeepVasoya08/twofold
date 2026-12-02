@@ -98,6 +98,17 @@ or a native module.
   across. Files: find by name, a list or a grid of previews. People: find by name, faces
   three or four across. The choices are saved per phone with the theme (Settings >
   Appearance: phone setting, light or dark) in `appearance.json`.
+- Pinching any photo grid (Photos, albums, Favourites, People, search, Recently deleted, the
+  private space, the photo chooser) changes how many photos fit across, one step at a time
+  from two to seven, like a phone's own gallery. It works in all three views: Grid and Compact
+  are just four and six across (View ticks whichever is closer), and in Uncropped the step
+  sets the row height (one and a half squares). The size is saved per phone as
+  `photoColumns` in `appearance.json` and is shared by every grid. The gesture is
+  `screens/grid-pinch.tsx` (React Native's own PanResponder, no gesture library): the grid
+  only takes the touch once a second finger is down, gives a little under the fingers
+  between steps (a scale transform, nothing laid out), lays out again only on a step, keeps
+  the photo that was at the top of the screen in view, and shows a row of dots for the
+  sizes while pinching. The step maths is `library/grid-zoom.ts`.
 - Adding photos (the floating Add button above the tab bar on Photos, hidden while
   selecting; on Files it adds files, on Albums it starts a new album): Android's own photo picker (`ACTION_PICK_IMAGES`
   from Android 13, the document picker before that), so the app needs no storage permission
