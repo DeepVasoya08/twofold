@@ -283,3 +283,81 @@ export async function openRefundKey(token: Uint8Array, sealed: string): Promise<
     return null;
   }
 }
+
+/** The imported owner-link key. Named by its source so it builds with any set of type libs. */
+export type OwnerLinkKey = Awaited<ReturnType<typeof crypto.subtle.importKey>>;
+
+/** Bytes of the server's owner-link key (a Worker secret, base64url). */
+export const OWNER_LINK_KEY_BYTES = 32;
+/** The prefix of a link sealed with the current key, so a later key can sit beside it. */
+const OWNER_LINK_VERSION = 'v1.';
+
+/**
+ * The server's owner-link key, from its Worker secret (base64url of 32 random bytes), or
+ * null if the secret is missing or isn't one. It seals which account owns a space and who
+ * uploaded a photo (docs/security.md#owner-links), so that a copy of the database alone
+ * can't tell.
+ */
+export async function ownerLinkKey(secret: string | undefined): Promise<OwnerLinkKey | null> {
+  const bytes = secret ? fromBase64Url(secret) : null;
+  if (bytes?.length !== OWNER_LINK_KEY_BYTES) return null;
+  return crypto.subtle.importKey('raw', new Uint8Array(bytes), { name: 'AES-GCM' }, false, [
+    'encrypt',
+    'decrypt',
+  ]);
+}
+
+/**
+ * Seals `text` with the owner-link key, bound to `context` (what the link is about, such as
+ * the space it names), so a sealed link moved to another row doesn't open. AES-256-GCM with
+ * a random nonce, so two links to the same account look unrelated.
+ */
+export async function sealOwnerLink(
+  key: OwnerLinkKey,
+  context: string,
+  text: string,
+): Promise<string> {
+  const encoder = new TextEncoder();
+  const nonce = crypto.getRandomValues(new Uint8Array(SEALED_REFUND_KEY_NONCE_BYTES));
+  const ciphertext = new Uint8Array(
+    await crypto.subtle.encrypt(
+      { name: 'AES-GCM', iv: nonce, additionalData: encoder.encode(`arcafold link\n${context}`) },
+      key,
+      encoder.encode(text),
+    ),
+  );
+  const sealed = new Uint8Array(nonce.length + ciphertext.length);
+  sealed.set(nonce);
+  sealed.set(ciphertext, nonce.length);
+  return OWNER_LINK_VERSION + toBase64Url(sealed);
+}
+
+/**
+ * Opens a link sealed by sealOwnerLink for `context`. Null for another key or context, a
+ * changed or cut seal, or anything that isn't one.
+ */
+export async function openOwnerLink(
+  key: OwnerLinkKey,
+  context: string,
+  sealed: string,
+): Promise<string | null> {
+  if (!sealed.startsWith(OWNER_LINK_VERSION)) return null;
+  const bytes = fromBase64Url(sealed.slice(OWNER_LINK_VERSION.length));
+  if (!bytes || bytes.length < SEALED_REFUND_KEY_NONCE_BYTES + SEALED_REFUND_KEY_TAG_BYTES) {
+    return null;
+  }
+  try {
+    const opened = await crypto.subtle.decrypt(
+      {
+        name: 'AES-GCM',
+        iv: bytes.slice(0, SEALED_REFUND_KEY_NONCE_BYTES),
+        additionalData: new TextEncoder().encode(`arcafold link\n${context}`),
+      },
+      key,
+      bytes.slice(SEALED_REFUND_KEY_NONCE_BYTES),
+    );
+    return new TextDecoder().decode(opened);
+  } catch {
+    return null;
+  }
+}

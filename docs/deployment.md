@@ -213,6 +213,17 @@ Confirming emails, and later sign-in notices and invites, need Cloudflare Email 
 the `EMAIL_CODE_SECRET` secret in the `production` environment. Until both are set up email
 stays off. Steps: [email.md](email.md).
 
+### 8. Owner link key
+
+Deleting the newest uploads of an account that stayed over its storage limit for three
+months after its plan ended needs `OWNER_LINK_KEY` in the `production` environment
+([security.md](security.md#owner-links)). Make it once, on your own computer, with
+`node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`, paste it
+as the secret, and keep one copy offline (with the backup key). Never print it in a workflow:
+the repository's logs are public. Until it is set, nothing is linked, and accounts over their
+limit stay read-only instead. Don't change it once set: links sealed with the old key can't
+be opened with a new one until the spaces are used again.
+
 ## Checking a deploy
 
 The Deploy run's "Deploy Worker" step prints the Worker URL

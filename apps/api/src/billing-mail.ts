@@ -130,3 +130,17 @@ export function overLimitWarningMail(
     `To keep everything, choose a plan from Plans (${PLANS_URL}), or delete enough to get under 1 GB. Either one stops this.`,
   ]);
 }
+
+/** Sent after the newest uploads were deleted, with what's left. */
+export function uploadsDeletedMail(to: string, photos: number, bytes: number, left: number): Mail {
+  const what = photos === 1 ? '1 photo' : `${String(photos)} photos`;
+  const after =
+    left <= PLAN_STORAGE.free
+      ? 'Your account is now within the Free plan’s 1 GB, and you can upload again.'
+      : `Your account still stores ${gigabytes(left)}, which includes photos we can’t remove this way, so uploads stay paused until you’re under 1 GB.`;
+  return compose(to, 'We deleted your newest Arcafold uploads', [
+    `Your account stayed over the Free plan’s 1 GB for three months after your plan ended, so we deleted your ${what} uploaded most recently (${gigabytes(bytes)}), as we said we would. They can’t be brought back.`,
+    after,
+    `To store more, choose a plan from Plans (${PLANS_URL}).`,
+  ]);
+}

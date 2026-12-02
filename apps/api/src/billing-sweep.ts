@@ -8,9 +8,11 @@ import {
   planEndedMail,
   planEndingMail,
   renewalFailedMail,
+  uploadsDeletedMail,
 } from './billing-mail';
 import { countersOf } from './account-counts';
 import { storageLimit } from './db';
+import { deleteNewestUploads } from './over-limit-delete';
 import type { Env } from './env';
 import type { Mail } from './mail';
 import { mailSetup, sendMail } from './mail';
@@ -229,6 +231,10 @@ async function checkOverLimit(env: Env, mail: MailSetup | null, now: number): Pr
       continue;
     }
     const deleteFrom = since + OVER_LIMIT_MS;
+    if (now >= deleteFrom) {
+      await deleteDue(env, mail, accountId, used - limit, since, now);
+      continue;
+    }
     const daysLeft = Math.ceil((deleteFrom - now) / DAY);
     const stage = [...WARN_DAYS_LEFT].reverse().find((days) => daysLeft <= days);
     if (!mail || stage === undefined || daysLeft <= 0) continue;
@@ -236,6 +242,31 @@ async function checkOverLimit(env: Env, mail: MailSetup | null, now: number): Pr
       overLimitWarningMail(to, daysLeft, used, deleteFrom),
     );
   }
+}
+
+/**
+ * Deletes the newest uploads of an account whose three months are up, at most once a day:
+ * what's left over after one run (photos without owner links, or uploads into others'
+ * libraries) can't shrink by trying again within the hour.
+ */
+async function deleteDue(
+  env: Env,
+  mail: MailSetup | null,
+  accountId: string,
+  excess: number,
+  since: number,
+  now: number,
+): Promise<void> {
+  const day = Math.floor((now - since - OVER_LIMIT_MS) / DAY);
+  if (!(await claim(env, accountId, `purge:${String(since)}:${String(day)}`, now))) return;
+  const deleted = await deleteNewestUploads(env, accountId, excess);
+  if (deleted.photos === 0) return;
+  // Not logged with the account: only that a cleanup ran.
+  console.warn('Billing: deleted the newest uploads of an account over its limit');
+  if (!mail) return;
+  const to = await emailOf(env, accountId);
+  const left = await storedBytesOf(env, accountId);
+  if (to) await sendMail(mail, uploadsDeletedMail(to, deleted.photos, deleted.bytes, left));
 }
 
 /** One run of the hourly billing check. Each part stands alone, so one failing skips no other. */

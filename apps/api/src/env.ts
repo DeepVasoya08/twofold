@@ -26,4 +26,10 @@ export interface Env {
   RAZORPAY_KEY_SECRET?: string;
   RAZORPAY_WEBHOOK_SECRET?: string;
   RAZORPAY_PLANS?: string;
+  /**
+   * Seals which account owns each space and who uploaded each photo (a Worker secret:
+   * base64url of 32 random bytes; docs/security.md#owner-links). Until it is set, nothing is
+   * linked, and accounts over their limit are never cleaned up.
+   */
+  OWNER_LINK_KEY?: string;
 }

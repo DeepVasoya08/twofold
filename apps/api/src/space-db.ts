@@ -109,15 +109,18 @@ export async function insertPendingPhoto(
   now: number,
   sealedFor: SealedFor,
   refundTag: string | null,
+  sealUploader: ((blob: string) => Promise<string | null>) | null = null,
 ): Promise<boolean> {
+  const blob = newRandomName();
+  const uploader = sealUploader ? await sealUploader(blob) : null;
   const forOwner = sealedFor !== null && 'owner' in sealedFor ? 1 : 0;
   const forAlbum = sealedFor !== null && 'album' in sealedFor ? sealedFor.album : null;
   const result = await db
     .prepare(
       `INSERT INTO photos
          (id, space, meta, thumb_size, full_size, pending_since, sealed_for_owner, sealed_for_album, blob,
-          refund_tag)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (space, id) DO NOTHING`,
+          refund_tag, uploader)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (space, id) DO NOTHING`,
     )
     .bind(
       photo.id,
@@ -128,8 +131,9 @@ export async function insertPendingPhoto(
       now,
       forOwner,
       forAlbum,
-      newRandomName(),
+      blob,
       refundTag,
+      uploader,
     )
     .run();
   return result.meta.changes === 1;

@@ -339,7 +339,8 @@ What's left:
 An upload counts against the account that uploads it, wherever it goes: its own library,
 a library shared with it, or an album someone shared with it to add to. When the photo is
 deleted, its storage goes back to that account, whoever deletes it. Storage isn't linked to
-accounts, so the server has to know who uploaded a photo without keeping it.
+accounts in the clear (only by sealed [owner links](#owner-links), which this doesn't use),
+so the server has to know who uploaded a photo without keeping it.
 
 Each new photo gets a refund tag (`refund_tag` on `photos`): an HMAC of its id keyed with
 the uploader's token (`refundTagger` in `packages/crypto/src/webcrypto.ts`). That is a
@@ -396,6 +397,43 @@ What's left:
   With a copy of the database too, they could tell the owner's uploads from members'. A
   move keeps the space key as well, though, so such a copy is open to them anyway
   ([above](#a-new-main-password-or-recovery-key-moves-the-main-library)).
+
+### Owner links
+
+Decided by Deepu on 2026-12-02, so that the server can delete an account's newest uploads
+after it stayed over its storage limit for three months once its plan ended
+([billing.md](billing.md#after-a-plan-ends)), without waiting for the account to come back.
+To do that the server has to know which spaces are the account's and which photos it
+uploaded, which nothing else here keeps. So it keeps both, sealed:
+
+- **`space_owners`** (migration 0035): one row per space, the owning account's id sealed
+  with AES-256-GCM under `OWNER_LINK_KEY`, a Worker secret (`sealOwnerLink`,
+  `@arcafold/crypto/webcrypto`; `apps/api/src/owner-links.ts`). It is written the first
+  time the space's own token, or its phone's upload token, is used with a session. A
+  member's token never writes one. It moves with the space and goes when the space is
+  wiped. It keeps no time.
+- **`photos.uploader`**: the uploading account's id and the upload time, sealed the same way
+  and bound to the photo's file name. Photos uploaded before this, or while the key isn't
+  set, have none.
+- Each seal has a random nonce, so a copy of the database or a backup can't tell which
+  account a link names, nor that two spaces or two photos have the same owner. Without the
+  key it says nothing more than before.
+- **What it changes.** Someone who can run code in the Worker with the key (us, Cloudflare
+  as our host, anyone who takes over the Cloudflare account or the deploy from `main`, or
+  anyone who makes us) can read every link: which spaces each account owns, a private one
+  included, how big each is, and when each photo was uploaded. Before, such a person could
+  only watch which session used which space from then on
+  ([trade-offs](#trade-offs-we-accepted)). They can't open any photo or record: the links
+  hold ids and times, never keys. Deepu accepted this over deleting from the app, which
+  would have waited for each account to be unlocked and each private space to be opened.
+- **Only the hourly billing check opens links**, and only for an account whose three months
+  are up (`apps/api/src/over-limit-delete.ts`). It deletes only photos the account uploaded
+  into spaces it owns, newest first, until it is back within its limit, gives their storage
+  back to it, and logs only that a cleanup ran.
+- **The key** is a GitHub secret of the production environment that `deploy.yml` copies to
+  the Worker on every deploy, with one copy kept offline. Losing it loses no photos: links
+  can't be opened, so nothing is deleted, and spaces are linked again with a new key as
+  they're used. Links carry a version prefix (`v1.`), so a new key can sit beside the old.
 
 ## Photo storage
 

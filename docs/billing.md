@@ -232,13 +232,14 @@ and a send that fails lets its key go so the next hour tries again. Emails go to
 address only, never mention a space, and carry no links but plain addresses of Plans and
 Payments (`apps/api/src/billing-mail.ts`). Dates are in India time.
 
-| Email                 | When                                                                                                      |
-| --------------------- | --------------------------------------------------------------------------------------------------------- |
-| Payment received      | Each paid payment with an invoice number, within 3 days of it. Says what it was for and its invoice.      |
-| We couldn't renew     | The plan that sets the limit goes into grace. Says until when it keeps working.                           |
-| Your plan ends on …   | A plan that won't renew ends within 7 days, nothing is set up to follow it, and the account is over 1 GB. |
-| Your plan has ended   | The last plan (and grace) ended 2 hours to 14 days ago, no subscription is live, and it's over 1 GB.      |
-| N months/days until … | 60, 30 and 7 days before the newest uploads go. After a gap, only the latest one due is sent.             |
+| Email                    | When                                                                                                      |
+| ------------------------ | --------------------------------------------------------------------------------------------------------- |
+| Payment received         | Each paid payment with an invoice number, within 3 days of it. Says what it was for and its invoice.      |
+| We couldn't renew        | The plan that sets the limit goes into grace. Says until when it keeps working.                           |
+| Your plan ends on …      | A plan that won't renew ends within 7 days, nothing is set up to follow it, and the account is over 1 GB. |
+| Your plan has ended      | The last plan (and grace) ended 2 hours to 14 days ago, no subscription is live, and it's over 1 GB.      |
+| N months/days until …    | 60, 30 and 7 days before the newest uploads go. After a gap, only the latest one due is sent.             |
+| We deleted your newest … | After the hourly check deleted the newest uploads of an account whose three months were up.               |
 
 Without email set up (staging), the check still keeps the over-limit clock, and sends nothing.
 
@@ -255,15 +256,16 @@ Decided 2026-12-01. When an account's last paid plan has ended and it stores mor
 - The row goes, and the clock stops, at the first hourly check that finds the account within
   its limit again: by deleting enough, or by paying for a plan. A later plan that ends over
   the limit starts a new clock.
-- From `deleteFrom`, the newest uploads are to be deleted until the account is under 1 GB.
-  That part isn't built yet: the server doesn't know which photos an account uploaded
-  ([security.md](security.md#who-gets-storage-back)). Deepu chose on 2026-12-02 that it
-  learns it through a link sealed with a key only the Worker holds; that comes in the next
-  PR, with the Privacy Policy wording for it.
+- From `deleteFrom`, the hourly check deletes the newest uploads until the account is back
+  within its limit, at most once a day (`apps/api/src/over-limit-delete.ts`). Only photos
+  the account uploaded into spaces it owns, as their sealed [owner
+  links](security.md#owner-links) say: never anyone else's photos, never what it added to
+  a library shared with it, and never photos uploaded before owner links (they have none).
+  Their storage goes back to the account at once, and it gets an email saying how many went
+  and whether uploads work again. Whatever is left over keeps uploads paused.
 
 ## Still to come
 
 Yearly Max as a one-time payment, a public Plans page for people who aren't signed in, the
-phone apps' plan display, deleting the newest uploads after the 3 months above, and the
-Privacy wording for payments (the Terms now describe the over-limit rule). Refund and dispute
+phone apps' plan display, and the Privacy wording for payments. Refund and dispute
 rules aren't decided yet.

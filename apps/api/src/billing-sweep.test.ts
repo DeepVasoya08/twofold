@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { PLAN_STORAGE } from '@arcafold/types';
 
 import { OVER_LIMIT_MS, billingStatus } from './billing-db';
-import { gigabytes, mailDate, rupees } from './billing-mail';
+import { gigabytes, mailDate, rupees, uploadsDeletedMail } from './billing-mail';
 import { runBillingSweep } from './billing-sweep';
 import type { Env } from './env';
 import { createTestCounters } from './test/counters';
@@ -120,6 +120,18 @@ describe('billing mail formatting', () => {
     expect(mailDate(Date.UTC(2027, 2, 1, 20))).toBe('2 Mar 2027');
     expect(gigabytes(3.42 * GIB)).toBe('3.4 GB');
     expect(gigabytes(48 * GIB)).toBe('48 GB');
+  });
+});
+
+describe('the email after deleting', () => {
+  it('says how much went, and whether uploads work again', () => {
+    const under = uploadsDeletedMail(EMAIL, 12, 3 * GIB, GIB / 2);
+    expect(under.subject).toBe('We deleted your newest Arcafold uploads');
+    expect(under.text).toContain('your 12 photos uploaded most recently (3.0 GB)');
+    expect(under.text).toContain('you can upload again');
+    const still = uploadsDeletedMail(EMAIL, 1, GIB, 2 * GIB);
+    expect(still.text).toContain('your 1 photo uploaded most recently');
+    expect(still.text).toContain('still stores 2.0 GB');
   });
 });
 
