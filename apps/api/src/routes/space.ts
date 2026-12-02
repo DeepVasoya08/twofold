@@ -994,12 +994,16 @@ space.get('/profile-photo', requireOwner, async (c) =>
   c.json<ProfilePhotoResponse>({ photo: await findProfilePhoto(c.env.DB, c.get('space')) }),
 );
 
-/** Sets or replaces the profile photo. It counts against storage like any photo. */
+/**
+ * Sets or replaces the profile picture. A photo counts against storage like any photo; a
+ * built-in avatar (no image) costs nothing, and replacing a photo with one frees its bytes.
+ */
 space.put('/profile-photo', requireOwner, async (c) => {
   const body = await readBody(c, profilePhotoSchema);
-  const image = body && fromBase64Url(body.image);
-  if (!body || !image) return c.json({ error: messages.badRequest }, 400);
-  if (!(await reserveStorage(c, image.length, Date.now()))) {
+  if (!body) return c.json({ error: messages.badRequest }, 400);
+  const image = body.image === null ? new Uint8Array() : fromBase64Url(body.image);
+  if (!image) return c.json({ error: messages.badRequest }, 400);
+  if (image.length > 0 && !(await reserveStorage(c, image.length, Date.now()))) {
     return c.json({ error: storageFull }, 413);
   }
   const replaced = await replaceProfilePhoto(c.env.DB, c.get('space'), body, image.length);

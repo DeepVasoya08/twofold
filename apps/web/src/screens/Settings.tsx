@@ -470,7 +470,7 @@ export function Settings() {
 
       <Section title="You">
         <div className="profile">
-          <Avatar person={me} size="lg" src={profile.photo} />
+          <Avatar person={me} size="lg" src={profile.photo} avatar={profile.avatar} />
           <div className="profile__text">
             <span className="profile__name">{me.name}</span>
             <span className="profile__email" title={me.email}>

@@ -6,6 +6,7 @@
   "exports": {
     "./account": "./src/account.ts",
     "./api": "./src/api.ts",
+    "./avatars": "./src/avatars.ts",
     "./background-scan": "./src/background-scan.ts",
     "./contrast": "./src/contrast.ts",
     "./crypto-loader": "./src/crypto-loader.ts",

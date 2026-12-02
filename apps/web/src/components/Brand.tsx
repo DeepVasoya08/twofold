@@ -1,7 +1,10 @@
 import { useId } from 'react';
 
+import { findAvatar } from '@arcafold/core/avatars';
+
 import { initials } from '../lib/format';
 import type { Person } from '../mock/data';
+import { AvatarArt } from './AvatarArt';
 import { Icon } from './Icon';
 
 import './brand.css';
@@ -46,22 +49,36 @@ export function Logo({ size = 32 }: { size?: number }) {
   );
 }
 
-/** A profile photo when there is one (a decrypted, in-memory URL), or else initials. */
+/**
+ * A profile photo when there is one (a decrypted, in-memory URL), else a built-in avatar if
+ * one was chosen, or else initials.
+ */
 export function Avatar({
   person,
   size = 'md',
   src = null,
+  avatar = null,
 }: {
   person: Person;
   size?: 'sm' | 'md' | 'lg';
   src?: string | null;
+  /** A built-in avatar's id; unknown ids fall back to initials. */
+  avatar?: string | null;
 }) {
+  const art = src ? null : findAvatar(avatar);
+  const filled = Boolean(src) || art !== null;
   return (
     <span
-      className={`avatar avatar--${size} avatar--${person.id}${src ? ' avatar--photo' : ''}`}
+      className={`avatar avatar--${size} avatar--${person.id}${filled ? ' avatar--photo' : ''}`}
       aria-hidden="true"
     >
-      {src ? <img className="avatar__image" src={src} alt="" /> : initials(person.name)}
+      {src ? (
+        <img className="avatar__image" src={src} alt="" />
+      ) : art ? (
+        <AvatarArt avatar={art} />
+      ) : (
+        initials(person.name)
+      )}
     </span>
   );
 }

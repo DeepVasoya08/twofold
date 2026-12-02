@@ -139,7 +139,11 @@ or a native module.
   `PhotoPicker.squareAsync` crops the middle to a 256 px square JPEG in memory, and the shared
   store (`@arcafold/core/profile-photo`, the same as the web's) encrypts it under a key of its
   own sealed in an owner-only record. Each space keeps its own photo, held in native memory
-  only and dropped on lock; it shows on the Settings card and in the header avatar. Renaming
+  only and dropped on lock; it shows on the Settings card and in the header avatar. Choose
+  avatar opens the same 36 built-in avatars as the web (`screens/AvatarChooser.tsx`), drawn
+  with plain views (`ui/avatar-art.tsx`, laid out by `ui/avatar-art-layout.ts`), so no SVG
+  library is needed; Shuffle and a new choice animate on the native thread, skipped under
+  reduced motion. Renaming
   doesn't reopen the library (sharing uses the new name the next time it opens); rows with small icon tiles for fingerprint unlock on or off (shown only in the main library; turning it on
   asks for the main password, so the private space's password is never kept); the auto-lock
   time; this account's devices, with "Sign out" for any other one (`/api/account/devices`,

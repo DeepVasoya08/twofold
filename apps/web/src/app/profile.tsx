@@ -2,14 +2,18 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState } from 
 import type { ReactNode } from 'react';
 
 import { makeProfileImage } from '../lib/profile-image';
-import type { ProfilePhotoStore } from '@arcafold/core/profile-photo';
+import type { ProfilePhotoStore, ProfilePicture } from '@arcafold/core/profile-photo';
 import { FormError } from '@arcafold/core/errors';
 
 interface ProfileValue {
   /** In-memory object URL of the decrypted profile photo, or null if there is none. */
   photo: string | null;
-  /** Shrinks, encrypts and saves a new photo; null removes it. */
+  /** The built-in avatar chosen instead of a photo, or null. */
+  avatar: string | null;
+  /** Shrinks, encrypts and saves a new photo; null removes the photo or avatar. */
   setPhoto: (file: Blob | null) => Promise<void>;
+  /** Uses a built-in avatar instead of a photo. */
+  setAvatar: (id: string) => Promise<void>;
 }
 
 const ProfileContext = createContext<ProfileValue | null>(null);
@@ -28,19 +32,24 @@ export function ProfileProvider({
   store: ProfilePhotoStore;
 }) {
   const [photo, setPhotoUrl] = useState<string | null>(null);
+  const [avatar, setAvatarId] = useState<string | null>(null);
   const current = useRef<string | null>(null);
 
-  const show = (jpeg: Uint8Array<ArrayBuffer> | null) => {
+  const show = (picture: ProfilePicture | null) => {
     if (current.current) URL.revokeObjectURL(current.current);
-    current.current = jpeg ? URL.createObjectURL(new Blob([jpeg], { type: 'image/jpeg' })) : null;
+    current.current =
+      picture?.kind === 'photo'
+        ? URL.createObjectURL(new Blob([picture.jpeg], { type: 'image/jpeg' }))
+        : null;
     setPhotoUrl(current.current);
+    setAvatarId(picture?.kind === 'avatar' ? picture.id : null);
   };
 
   useEffect(() => {
     let cancelled = false;
     store.load().then(
-      (jpeg) => {
-        if (!cancelled && jpeg) show(jpeg);
+      (picture) => {
+        if (!cancelled && picture) show(picture);
       },
       () => undefined,
     );
@@ -54,6 +63,7 @@ export function ProfileProvider({
   const value = useMemo<ProfileValue>(
     () => ({
       photo,
+      avatar,
       setPhoto: async (file) => {
         if (!file) {
           await store.remove();
@@ -63,19 +73,22 @@ export function ProfileProvider({
         const jpeg = await makeProfileImage(file);
         if (!jpeg) throw new FormError(CANT_READ);
         await store.save(jpeg);
-        show(jpeg);
+        show({ kind: 'photo', jpeg });
+      },
+      setAvatar: async (id) => {
+        await store.saveAvatar(id);
+        show({ kind: 'avatar', id });
       },
     }),
-    [photo, store],
+    [photo, avatar, store],
   );
 
   return <ProfileContext value={value}>{children}</ProfileContext>;
 }
 
-const noProfile: ProfileValue = {
-  photo: null,
-  setPhoto: () => Promise.reject(new FormError('Unlock Arcafold first.')),
-};
+const locked = () => Promise.reject(new FormError('Unlock Arcafold first.'));
+
+const noProfile: ProfileValue = { photo: null, avatar: null, setPhoto: locked, setAvatar: locked };
 
 /** The open space's profile photo; none outside a vault (as on the unlock screen). */
 export function useProfile(): ProfileValue {

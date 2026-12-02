@@ -8,15 +8,17 @@ import { useAccount } from '../session/account';
 import { MAX_NAME_LENGTH, nameError } from '../session/forms';
 import { pickProfilePhoto, useProfile } from '../session/profile';
 import { Avatar } from '../ui/avatar';
+import { AvatarChooser } from './AvatarChooser';
 import { Banner, Button, Field } from '../ui/kit';
 import { useNotice } from '../ui/notice';
 import { Sheet } from '../ui/sheet';
 import { usePalette } from '../ui/theme';
 
-/** The photo as it will be saved: unchanged, a newly picked one, or none. */
+/** The picture as it will be saved: unchanged, a newly picked photo, an avatar, or none. */
 type PhotoChoice =
   | { kind: 'keep' }
   | { kind: 'new'; jpeg: Uint8Array<ArrayBuffer>; imageId: string }
+  | { kind: 'avatar'; id: string }
   | { kind: 'remove' };
 
 /**
@@ -34,6 +36,7 @@ export function ProfileSheet({ onClose }: { onClose: () => void }) {
   const [nameProblem, setNameProblem] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [choosing, setChoosing] = useState(false);
 
   // A picked photo's preview lives only while it's picked.
   useEffect(() => {
@@ -44,7 +47,9 @@ export function ProfileSheet({ onClose }: { onClose: () => void }) {
   }, [choice]);
 
   const preview =
-    choice.kind === 'new' ? choice.imageId : choice.kind === 'remove' ? null : profile.imageId;
+    choice.kind === 'new' ? choice.imageId : choice.kind === 'keep' ? profile.imageId : null;
+  const avatar =
+    choice.kind === 'avatar' ? choice.id : choice.kind === 'keep' ? profile.avatarId : null;
 
   const pick = () => {
     setFailed(null);
@@ -71,6 +76,7 @@ export function ProfileSheet({ onClose }: { onClose: () => void }) {
     const run = async () => {
       if (trimmed !== saved) await changeName(trimmed);
       if (choice.kind === 'new') await profile.save(choice.jpeg);
+      if (choice.kind === 'avatar') await profile.saveAvatar(choice.id);
       if (choice.kind === 'remove') await profile.save(null);
     };
     run().then(
@@ -85,6 +91,28 @@ export function ProfileSheet({ onClose }: { onClose: () => void }) {
     );
   };
 
+  if (choosing) {
+    return (
+      <Sheet
+        title="Choose an avatar"
+        onCancel={() => {
+          setChoosing(false);
+        }}
+      >
+        <AvatarChooser
+          initial={avatar}
+          onBack={() => {
+            setChoosing(false);
+          }}
+          onChoose={(id) => {
+            setChoice({ kind: 'avatar', id });
+            setChoosing(false);
+          }}
+        />
+      </Sheet>
+    );
+  }
+
   return (
     <Sheet title="Edit profile" busy={busy} onCancel={onClose}>
       <View style={styles.photo}>
@@ -96,6 +124,7 @@ export function ProfileSheet({ onClose }: { onClose: () => void }) {
         >
           <Avatar
             imageId={preview}
+            avatarId={avatar}
             name={name || saved}
             size={104}
             background={palette.accentWash}
@@ -113,23 +142,36 @@ export function ProfileSheet({ onClose }: { onClose: () => void }) {
               {preview ? 'Change photo' : 'Add photo'}
             </Text>
           </Pressable>
-          {preview ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => {
+              setChoosing(true);
+            }}
+            disabled={busy}
+            style={[styles.chip, { backgroundColor: palette.accentWash }]}
+          >
+            <Text style={[styles.chipText, { color: palette.accent }]}>
+              {avatar ? 'Change avatar' : 'Choose avatar'}
+            </Text>
+          </Pressable>
+          {(preview ?? avatar) ? (
             <Pressable
               accessibilityRole="button"
+              accessibilityLabel={preview ? 'Remove photo' : 'Remove avatar'}
               onPress={() => {
                 setChoice({ kind: 'remove' });
               }}
               disabled={busy}
               style={[styles.chip, { borderColor: palette.border, borderWidth: 1 }]}
             >
-              <Text style={[styles.chipText, { color: palette.muted }]}>Remove photo</Text>
+              <Text style={[styles.chipText, { color: palette.muted }]}>Remove</Text>
             </Pressable>
           ) : null}
         </View>
         <Text style={[styles.note, { color: palette.muted }]}>
           {space === 'private'
-            ? 'Your photo is encrypted on this phone. Only this private space shows it.'
-            : 'Your photo is encrypted on this phone, like your other photos. Only you see it.'}
+            ? 'Your photo or avatar is encrypted on this phone. Only this private space shows it.'
+            : 'Your photo or avatar is encrypted on this phone, like your other photos. Only you see it.'}
         </Text>
       </View>
       <Field
@@ -155,7 +197,7 @@ export function ProfileSheet({ onClose }: { onClose: () => void }) {
 
 const styles = StyleSheet.create({
   photo: { alignItems: 'center', gap: 12, paddingBottom: 4 },
-  photoButtons: { flexDirection: 'row', gap: 8 },
+  photoButtons: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8 },
   chip: { height: 40, paddingHorizontal: 16, borderRadius: 20, justifyContent: 'center' },
   chipText: { fontSize: 14, fontWeight: '600' },
   note: { fontSize: 13, lineHeight: 18, textAlign: 'center' },

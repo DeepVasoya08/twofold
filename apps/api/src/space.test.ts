@@ -789,6 +789,32 @@ describe('profile photo', () => {
     expect(stored()).toBe(1100);
   });
 
+  it('stores a built-in avatar with no image, at no cost, and frees a replaced photo', async () => {
+    await client.request('PUT', path, newPhoto(2000));
+    expect(stored()).toBe(2000);
+    const avatar = { id: newId(), meta: newMeta(), image: null };
+    expect((await client.request('PUT', path, avatar)).status).toBe(204);
+    expect(await get()).toEqual(avatar);
+    expect(stored()).toBe(0);
+    // Even a full account can switch to an avatar, as it costs nothing.
+    counters.setStored(samId(), STORAGE_SIZES.accountQuota);
+    expect((await client.request('PUT', path, { ...avatar, id: newId() })).status).toBe(204);
+    expect((await client.request('DELETE', path, {})).status).toBe(204);
+    expect(await get()).toBeNull();
+  });
+
+  it('refuses an avatar without its sealed details, or with an empty image', async () => {
+    for (const bad of [
+      { id: newId(), image: null },
+      { id: newId(), meta: newMeta() },
+      { id: newId(), meta: newMeta(), image: '' },
+      { id: newId(), meta: 'not sealed', image: null },
+    ]) {
+      expect((await client.request('PUT', path, bad)).status).toBe(400);
+    }
+    expect(await get()).toBeNull();
+  });
+
   it('is refused when storage is full', async () => {
     counters.setStored(samId(), STORAGE_SIZES.accountQuota - 10);
     const res = await client.request('PUT', path, newPhoto(100));
