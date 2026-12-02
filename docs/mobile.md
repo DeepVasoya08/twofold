@@ -53,6 +53,10 @@ or a native module.
   (`holdLock` in `session/account.tsx`); locking by hand stops it, and in the private space
   nothing about it is left in the notification shade. The Apple tab points to Add photos for
   photos already on the phone, since Apple has no way for other apps to read iCloud.
+  Photos found in Recently deleted are brought back, as on the web. When an import ends,
+  "See photos" closes Settings and opens a "Just imported" view of that import's photos
+  (`importer.photoIds()`, `importedPhotos` in `library/timeline.ts`), since photos taken
+  long ago land far down the timeline by their date.
 - Connect Google Photos on the phone (`screens/GoogleConnect.tsx`, `import/google-connect.ts`,
   `modules/google-photos`): Google's own Android sign-in sheet (`play-services-auth`, the
   Authorization API) asks for the Photos Picker's one read-only scope and hands back an

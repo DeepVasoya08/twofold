@@ -31,6 +31,8 @@ export interface ImporterState {
   imported: number;
   /** Photos skipped because the space already had them. */
   already: number;
+  /** Photos the space had in Recently deleted, brought back instead of stored again. */
+  restored: number;
   failures: readonly ImportFailure[];
   /** Whether it was stopped before the end. */
   stopped: boolean;
@@ -45,6 +47,10 @@ export interface ImporterDeps {
   prepare: (item: ImportItem, original: Uint8Array<ArrayBuffer>) => Promise<NewPhoto>;
   /** Encrypts and stores a photo, without showing it yet. */
   upload: (photo: NewPhoto, albumIds: string[]) => Promise<Photo>;
+  /** Whether a photo the space has is in Recently deleted. */
+  trashed: (photoId: string) => boolean;
+  /** Brings a photo back from Recently deleted. */
+  restore: (photoId: string) => Promise<void>;
   /** Puts a photo the space already had into albums. */
   addToAlbums: (photoId: string, albums: Album[]) => Promise<void>;
   /** Shows photos stored since the last time. */
@@ -59,6 +65,7 @@ const IDLE: ImporterState = {
   total: 0,
   imported: 0,
   already: 0,
+  restored: 0,
   failures: [],
   stopped: false,
 };
@@ -71,6 +78,10 @@ export class Importer {
   private stored: Photo[] = [];
   /** Fingerprints seen in this run: the photo's id once stored, '' while it's on its way. */
   private seen = new Map<string, string>();
+  /** Ids of the photos this run brought in, stored or already here, in the order handled. */
+  private ids: string[] = [];
+  /** Photos this run is bringing back from Recently deleted. */
+  private restoring = new Set<string>();
   /** Bumped by dispose, so work from before it is dropped. */
   private run = 0;
   /** Called once when the running import ends (not when it's dropped). */
@@ -92,6 +103,9 @@ export class Importer {
     };
   };
 
+  /** The photos this run brought in (stored, brought back, or already here), by id. */
+  photoIds = (): readonly string[] => this.ids;
+
   get running(): boolean {
     return this.state.phase === 'running';
   }
@@ -105,6 +119,8 @@ export class Importer {
     this.onDone = onDone;
     this.queue = [...jobs];
     this.seen = new Map();
+    this.ids = [];
+    this.restoring = new Set();
     this.set({ ...IDLE, phase: 'running', total: jobs.length });
     this.pump();
     return true;
@@ -121,6 +137,7 @@ export class Importer {
   /** Back to the start, once an import has finished. */
   reset = (): void => {
     if (this.running) return;
+    this.ids = [];
     this.set(IDLE);
   };
 
@@ -130,6 +147,7 @@ export class Importer {
     this.run += 1;
     this.queue = [];
     this.stored = [];
+    this.ids = [];
     this.inFlight = { count: 0, bytes: 0 };
     this.onDone = undefined;
     this.set(IDLE);
@@ -142,16 +160,26 @@ export class Importer {
   }
 
   private async importOne({ item, albums }: ImportJob, run: number): Promise<void> {
-    const { fingerprint, known, prepare, upload, addToAlbums } = this.deps;
+    const { fingerprint, known, trashed, restore, prepare, upload, addToAlbums } = this.deps;
     try {
       const original = await item.source.read();
       const fp = await fingerprint(original);
       const existing = known().get(fp) ?? this.seen.get(fp);
       if (existing !== undefined) {
+        // Imported again after being deleted: the person wants it back, not skipped.
+        // Once only, if the export has it twice.
+        const back = existing !== '' && !this.restoring.has(existing) && trashed(existing);
+        if (back) {
+          this.restoring.add(existing);
+          await restore(existing);
+        }
         if (existing !== '' && albums.length > 0) {
           await addToAlbums(existing, albums).catch(() => undefined);
         }
-        if (run === this.run) this.set({ already: this.state.already + 1 });
+        if (run !== this.run) return;
+        if (existing !== '') this.ids.push(existing);
+        if (back) this.set({ restored: this.state.restored + 1 });
+        else this.set({ already: this.state.already + 1 });
         return;
       }
       this.seen.set(fp, '');
@@ -162,6 +190,7 @@ export class Importer {
       );
       if (run !== this.run) return;
       this.seen.set(fp, stored.id);
+      this.ids.push(stored.id);
       this.stored.push(stored);
       this.set({ imported: this.state.imported + 1 });
       if (this.stored.length >= SHOW_EVERY) this.show();
@@ -205,4 +234,9 @@ export class Importer {
     this.onDone = undefined;
     onDone?.();
   }
+}
+
+/** Photos an import has dealt with so far, whichever way it went. */
+export function importHandled(state: ImporterState): number {
+  return state.imported + state.already + state.restored + state.failures.length;
 }

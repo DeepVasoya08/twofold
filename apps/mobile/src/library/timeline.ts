@@ -19,6 +19,12 @@ export function favoritePhotos(photos: readonly Photo[]): Photo[] {
   return timelinePhotos(photos).filter((photo) => photo.favorite);
 }
 
+/** The timeline's photos that an import brought in (by id), as the timeline shows them. */
+export function importedPhotos(photos: readonly Photo[], ids: readonly string[]): Photo[] {
+  const wanted = new Set(ids);
+  return timelinePhotos(photos).filter((photo) => wanted.has(photo.id));
+}
+
 export type TimelineRow =
   | { kind: 'month'; key: string; label: string; count: number }
   | { kind: 'tiles'; key: string; photoIds: string[] };

@@ -10,6 +10,7 @@ import { STATUS_PROGRESS } from '@arcafold/core/upload/progress';
 import { Dialog } from './Dialog';
 import { FileIcon } from './FileIcon';
 import { Icon } from './Icon';
+import { importHandled } from '@arcafold/core/import/importer';
 
 import './upload-dialog.css';
 
@@ -45,7 +46,7 @@ export function UploadDialog({ albumId }: UploadDialogProps) {
   const waiting = items.some((item) => item.status === 'waiting');
   const imports = useImports();
   const { navigate } = useRouter();
-  const handled = imports.imported + imports.already + imports.failures.length;
+  const handled = importHandled(imports);
 
   const onDrop = (event: DragEvent) => {
     event.preventDefault();

@@ -12,6 +12,8 @@ import type { MemoryPreviews } from './prepare-import';
 export const CLOSED_IMPORT: ImporterDeps = {
   fingerprint: () => Promise.reject(new Error('The library is closed.')),
   known: () => new Map(),
+  trashed: () => false,
+  restore: () => Promise.reject(new Error('The library is closed.')),
   prepare: () => Promise.reject(new Error('The library is closed.')),
   upload: () => Promise.reject(new Error('The library is closed.')),
   addToAlbums: () => Promise.reject(new Error('The library is closed.')),
@@ -30,6 +32,10 @@ export interface ImportInto {
   images: MemoryPreviews;
   /** The photo with this id, as the library has it now. */
   photo: (photoId: string) => Photo | undefined;
+  /** Whether a photo the library has is in Recently deleted. */
+  trashed: (photoId: string) => boolean;
+  /** Brings a photo back from Recently deleted, and shows it. */
+  restore: (photoId: string) => Promise<void>;
   /** Shows photos stored since the last time. */
   onStored: (photos: Photo[]) => void;
   /** Shows a photo already here that was put in an album. */
@@ -45,12 +51,16 @@ export function importDeps({
   store,
   images,
   photo,
+  trashed,
+  restore,
   onStored,
   onChanged,
 }: ImportInto): ImporterDeps {
   return {
     fingerprint: (original) => store.fingerprint(original),
     known: () => store.fingerprints(),
+    trashed,
+    restore,
     prepare: (item, original) => prepareImport(item, original, images),
     upload: (newPhoto, albumIds) => store.add(newPhoto, albumIds),
     addToAlbums: async (photoId, albums) => {
@@ -73,7 +83,7 @@ export function importCounts(state: ImporterState): {
   done: number;
   failed: number;
 } {
-  const done = state.imported + state.already;
+  const done = state.imported + state.already + state.restored;
   const failed = state.failures.length;
   return {
     running: state.phase === 'running' ? Math.max(0, state.total - done - failed) : 0,

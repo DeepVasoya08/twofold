@@ -15,14 +15,17 @@ function into(current: Photo | undefined) {
     update: vi.fn(() => Promise.resolve()),
   };
   const onChanged = vi.fn();
+  const restore = vi.fn(() => Promise.resolve());
   const deps = importDeps({
     store,
     images: { put: () => 'id', release: () => undefined, previewAsync: vi.fn() },
     photo: () => current,
+    trashed: (photoId: string) => photoId === 'deleted',
+    restore,
     onStored: () => undefined,
     onChanged,
   });
-  return { deps, store, onChanged };
+  return { deps, store, onChanged, restore };
 }
 
 describe('library import', () => {
@@ -40,6 +43,14 @@ describe('library import', () => {
     expect(onChanged).toHaveBeenCalledWith(expect.objectContaining({ id: 'p1' }));
   });
 
+  it('passes Recently deleted through to the library', async () => {
+    const { deps, restore } = into(photo);
+    expect(deps.trashed('deleted')).toBe(true);
+    expect(deps.trashed('p1')).toBe(false);
+    await deps.restore('deleted');
+    expect(restore).toHaveBeenCalledWith('deleted');
+  });
+
   it('leaves a photo that has gone', async () => {
     const { deps, store } = into(undefined);
     await deps.addToAlbums('p1', [album]);
@@ -52,11 +63,12 @@ describe('library import', () => {
       total: 5,
       imported: 1,
       already: 1,
+      restored: 1,
       failures: [{ name: 'x', error: 'y' }],
       stopped: false,
     };
-    expect(importCounts(base)).toEqual({ running: 2, done: 2, failed: 1 });
-    expect(importCounts({ ...base, phase: 'done' })).toEqual({ running: 0, done: 2, failed: 1 });
+    expect(importCounts(base)).toEqual({ running: 1, done: 3, failed: 1 });
+    expect(importCounts({ ...base, phase: 'done' })).toEqual({ running: 0, done: 3, failed: 1 });
   });
 
   it('starts each opening with an importer that does nothing', async () => {

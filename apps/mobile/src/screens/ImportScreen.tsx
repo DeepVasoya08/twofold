@@ -294,7 +294,8 @@ function ImportStatus({
 }: {
   library: Library;
   palette: Palette;
-  onDone: () => void;
+  /** Shows the photos the import brought in. */
+  onDone: (photoIds: readonly string[]) => void;
   onAgain: () => void;
 }) {
   const { imports, importer } = library;
@@ -350,7 +351,12 @@ function ImportStatus({
           ))}
         </View>
       ) : null}
-      <Button label="See photos" onPress={onDone} />
+      <Button
+        label="See photos"
+        onPress={() => {
+          onDone(importer.photoIds());
+        }}
+      />
       <Button kind="secondary" label="Import more" onPress={onAgain} />
     </>
   );
@@ -368,9 +374,12 @@ export function ImportScreen({
   onClose,
   onAddPhotos,
   onStarted,
+  onSeePhotos,
 }: {
   library: Library;
   onClose: () => void;
+  /** Leaves for the photos the import brought in. */
+  onSeePhotos: (photoIds: readonly string[]) => void;
   /** An import started (Android is asked whether Arcafold may say when it ends). */
   onStarted: () => void;
   /** Opens the phone's photo picker, for photos already on this phone. */
@@ -435,7 +444,7 @@ export function ImportScreen({
       <ImportStatus
         library={library}
         palette={palette}
-        onDone={onClose}
+        onDone={onSeePhotos}
         onAgain={() => {
           importer.reset();
           setPlan(null);
