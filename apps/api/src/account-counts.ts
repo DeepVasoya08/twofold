@@ -4,6 +4,7 @@ import type { AccountCounters, WindowName } from './counters';
 import { storageLimit, takeUnmovedBytes } from './db';
 import type { Env } from './env';
 import type { AppEnv } from './session';
+import { sendStorageNotice, storageNoticeFor } from './storage-notices';
 
 /**
  * What the routes use of each account's counters (src/counters.ts): its storage total, its
@@ -47,7 +48,10 @@ export async function reserveStorage(
     storageLimit(c.env.DB, accountId, now),
     moveOldTotal(c, counters),
   ]);
-  return counters.reserve(bytes, limit);
+  const result = await counters.take(bytes, limit);
+  const notice = storageNoticeFor(limit, bytes, result);
+  if (notice) sendStorageNotice(c, notice, result.stored, now);
+  return result.ok;
 }
 
 /**

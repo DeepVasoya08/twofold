@@ -108,9 +108,27 @@ test('robots.txt and the sitemap list the public pages', async ({ request }) => 
   expect(robots).toMatch(/Sitemap: https?:\/\/.+\/sitemap\.xml/);
 
   const sitemap = await (await request.get('/sitemap.xml')).text();
-  for (const path of ['/', '/privacy', '/terms']) {
+  for (const path of ['/', '/privacy', '/terms', '/help']) {
     expect(sitemap).toMatch(new RegExp(`<loc>https?://[^<]+${path}</loc>`));
   }
+});
+
+test('the help page says where plans are bought, and Plans asks to sign in first', async ({
+  page,
+}) => {
+  await page.goto('/help');
+  await expect(page).toHaveTitle('Help · Arcafold');
+  await expect(page.getByRole('heading', { level: 1, name: 'How can we help?' })).toBeVisible();
+  const more = page.locator('details').filter({ hasText: 'How do I get more storage?' });
+  await expect(more).toHaveAttribute('open', '');
+  await expect(page.getByText('Plans are chosen on arcafold.com')).toBeVisible();
+  // Signed out, Plans goes through log in and comes back.
+  await more.getByRole('link', { name: 'See plans' }).click();
+  await expect(page).toHaveURL('/login?next=%2Fsettings%2Fplans');
+  await page.goto('/');
+  await expect(
+    page.getByRole('contentinfo').getByRole('link', { name: 'Help and questions' }),
+  ).toHaveAttribute('href', '/help');
 });
 
 test('security.txt says where to report a problem, and hasn’t run out', async ({ request }) => {

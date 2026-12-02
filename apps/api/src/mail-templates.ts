@@ -20,6 +20,16 @@ function escapeHtml(text: string): string {
     .replace(/'/g, '&#39;');
 }
 
+/**
+ * A button to a public page of arcafold.com, after paragraph `after`. Never a link that signs
+ * in or unlocks anything: whoever follows it still signs in on the site themselves.
+ */
+export interface Button {
+  label: string;
+  url: string;
+  after: number;
+}
+
 /** Label and value lines shown in a small box, such as which device asked and when. */
 type Details = [label: string, value: string][];
 
@@ -39,12 +49,13 @@ export function compose(
   to: string,
   subject: string,
   paragraphs: string[],
-  options: { code?: string; details?: Details } = {},
+  options: { code?: string; details?: Details; button?: Button } = {},
 ): Mail {
-  const { code, details } = options;
+  const { code, details, button } = options;
   const detailText = details?.map(([label, value]) => `${label}: ${value}`).join('\n');
   const textParts = [...paragraphs];
   if (detailText) textParts.splice(1, 0, detailText);
+  if (button) textParts.splice(button.after + 1, 0, `${button.label}: ${button.url}`);
   const text = `${textParts.join('\n\n')}\n\n—\n${FOOTER}\n`;
 
   const paragraphHtml = (paragraph: string) =>
@@ -62,8 +73,16 @@ export function compose(
         .join('') +
       '</table>'
     : '';
+  const buttonHtml = button
+    ? `<p style="margin:4px 0 20px"><a href="${escapeHtml(button.url)}" style="display:inline-block;background:#2f4bf0;color:#ffffff;font-weight:700;text-decoration:none;padding:12px 20px;border-radius:10px">${escapeHtml(button.label)}</a></p>`
+    : '';
   const body = paragraphs
-    .map((paragraph, index) => paragraphHtml(paragraph) + (index === 0 ? detailHtml : ''))
+    .map(
+      (paragraph, index) =>
+        paragraphHtml(paragraph) +
+        (index === 0 ? detailHtml : '') +
+        (index === button?.after ? buttonHtml : ''),
+    )
     .join('');
   const html =
     '<!doctype html><html><body style="margin:0;padding:24px;background:#f6f7fb;font-family:-apple-system,Segoe UI,Roboto,sans-serif;color:#1b2230">' +

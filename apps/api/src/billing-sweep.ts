@@ -8,11 +8,18 @@ import {
   planEndedMail,
   planEndingMail,
   renewalFailedMail,
+  storageFullMail,
   uploadsDeletedMail,
 } from './billing-mail';
 import { countersOf } from './account-counts';
 import { storageLimit } from './db';
 import { deleteNewestUploads } from './over-limit-delete';
+import {
+  FULL_FROM,
+  FULL_REMINDER_MS,
+  STORAGE_FULL_KEY,
+  STORAGE_FULL_REMINDER_KEY,
+} from './storage-notice-keys';
 import type { Env } from './env';
 import type { Mail } from './mail';
 import { mailSetup, sendMail } from './mail';
@@ -43,7 +50,7 @@ const ENDED_WINDOW_MS = 14 * DAY;
 const ENDED_SETTLE_MS = 2 * HOUR;
 
 /** The account's stored bytes: its counters, plus any total not yet moved out of D1. */
-async function storedBytesOf(env: Env, accountId: string): Promise<number> {
+export async function storedBytesOf(env: Env, accountId: string): Promise<number> {
   const [counted, row] = await Promise.all([
     countersOf(env, accountId).stored(),
     env.DB.prepare('SELECT stored_bytes FROM accounts WHERE id = ?')
@@ -61,7 +68,12 @@ async function emailOf(env: Env, accountId: string): Promise<string | null> {
 }
 
 /** Records `key` for the account. Returns false if it was already there. */
-async function claim(env: Env, accountId: string, key: string, now: number): Promise<boolean> {
+export async function claimNotice(
+  env: Env,
+  accountId: string,
+  key: string,
+  now: number,
+): Promise<boolean> {
   const result = await env.DB.prepare(
     'INSERT INTO billing_notices (account_id, key, sent_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING',
   )
@@ -74,7 +86,7 @@ async function claim(env: Env, accountId: string, key: string, now: number): Pro
  * Sends one billing email under `key`, once. If it can't be sent, the key is let go so the
  * next hour tries again.
  */
-async function notify(
+export async function notify(
   env: Env,
   mail: MailSetup,
   accountId: string,
@@ -83,7 +95,7 @@ async function notify(
   build: (to: string) => Mail,
 ): Promise<void> {
   const to = await emailOf(env, accountId);
-  if (!to || !(await claim(env, accountId, key, now))) return;
+  if (!to || !(await claimNotice(env, accountId, key, now))) return;
   if (!(await sendMail(mail, build(to)))) {
     await env.DB.prepare('DELETE FROM billing_notices WHERE account_id = ? AND key = ?')
       .bind(accountId, key)
@@ -191,7 +203,7 @@ async function startOverLimit(env: Env, mail: MailSetup | null, now: number): Pr
     if (live) continue;
     const used = await storedBytesOf(env, accountId);
     if (used <= PLAN_STORAGE.free) continue;
-    if (!(await claim(env, accountId, `ended:${String(endedAt)}`, now))) continue;
+    if (!(await claimNotice(env, accountId, `ended:${String(endedAt)}`, now))) continue;
     await env.DB.prepare(
       'INSERT INTO billing_over_limit (account_id, since) VALUES (?, ?) ON CONFLICT DO NOTHING',
     )
@@ -258,7 +270,7 @@ async function deleteDue(
   now: number,
 ): Promise<void> {
   const day = Math.floor((now - since - OVER_LIMIT_MS) / DAY);
-  if (!(await claim(env, accountId, `purge:${String(since)}:${String(day)}`, now))) return;
+  if (!(await claimNotice(env, accountId, `purge:${String(since)}:${String(day)}`, now))) return;
   const deleted = await deleteNewestUploads(env, accountId, excess);
   if (deleted.photos === 0) return;
   // Not logged with the account: only that a cleanup ran.
@@ -270,6 +282,35 @@ async function deleteDue(
 }
 
 /** One run of the hourly billing check. Each part stands alone, so one failing skips no other. */
+/**
+ * One more email a week after an account on Free was first told its storage is full, if it
+ * still is (src/storage-notices.ts). Each account gets it once.
+ */
+async function remindFull(env: Env, mail: MailSetup, now: number): Promise<void> {
+  const { results } = await env.DB.prepare(
+    `SELECT n.account_id FROM billing_notices n
+      WHERE n.key = ?1 AND n.sent_at <= ?2
+        AND NOT EXISTS (SELECT 1 FROM billing_notices r
+                         WHERE r.account_id = n.account_id AND r.key = ?3)`,
+  )
+    .bind(STORAGE_FULL_KEY, now - FULL_REMINDER_MS, STORAGE_FULL_REMINDER_KEY)
+    .all<{ account_id: string }>();
+  for (const { account_id: accountId } of results) {
+    const [limit, used] = await Promise.all([
+      storageLimit(env.DB, accountId, now),
+      storedBytesOf(env, accountId),
+    ]);
+    if (limit !== PLAN_STORAGE.free || used < limit * FULL_FROM) {
+      // Room again, or a plan now: nothing to say, and nothing more to check.
+      await claimNotice(env, accountId, STORAGE_FULL_REMINDER_KEY, now);
+      continue;
+    }
+    await notify(env, mail, accountId, STORAGE_FULL_REMINDER_KEY, now, (to) =>
+      storageFullMail(to, true),
+    );
+  }
+}
+
 export async function runBillingSweep(env: Env, now: number): Promise<void> {
   const mail = mailSetup(env);
   const parts: Promise<void>[] = [
@@ -280,6 +321,7 @@ export async function runBillingSweep(env: Env, now: number): Promise<void> {
       sendReceipts(env, mail, now),
       sendRenewalFailures(env, mail, now),
       sendEndingSoon(env, mail, now),
+      remindFull(env, mail, now),
     );
   }
   const outcomes = await Promise.allSettled(parts);

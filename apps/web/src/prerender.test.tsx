@@ -17,6 +17,7 @@ describe('prerender', () => {
       'index.html',
       'privacy.html',
       'terms.html',
+      'help.html',
       'sitemap.xml',
       'robots.txt',
       '.well-known/security.txt',

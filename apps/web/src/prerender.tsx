@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import { MemoryRouter } from './app/router';
+import { Help } from './screens/Help';
 import { Privacy } from './screens/Privacy';
 import { Terms } from './screens/Terms';
 import { Welcome } from './screens/Welcome';
@@ -21,6 +22,7 @@ const screens: Record<PublicRoute, () => ReactNode> = {
   welcome: () => <Welcome />,
   privacy: () => <Privacy />,
   terms: () => <Terms />,
+  help: () => <Help />,
 };
 
 export interface PrerenderedFile {

@@ -98,6 +98,10 @@ describe('sign-up with an email code', () => {
       emailVerified: true,
       mustVerifyEmail: false,
     });
+    // And a welcome, with what Free includes and where plans are.
+    const welcome = mailbox.sent.at(-1);
+    expect(welcome?.subject).toBe('Welcome to Arcafold');
+    expect(welcome?.text).toContain('Hi Sam, your account is ready');
     // Signed in straight away, and the library is open to it.
     expect((await client.request('PUT', '/account/name', { name: 'Sam R' })).status).toBe(200);
     // The ticket is used up.

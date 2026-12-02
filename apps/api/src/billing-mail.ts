@@ -1,5 +1,5 @@
 import type { PaidPlanId, PaymentKind, PlanPeriod } from '@arcafold/types';
-import { PLAN_STORAGE } from '@arcafold/types';
+import { PLAN_PRICES_INR, PLAN_STORAGE } from '@arcafold/types';
 
 import type { Mail } from './mail';
 import { compose } from './mail-templates';
@@ -12,6 +12,9 @@ import { compose } from './mail-templates';
 const IST_OFFSET_MS = (5 * 60 + 30) * 60 * 1000;
 const PLANS_URL = 'arcafold.com/settings/plans';
 const PAYMENTS_URL = 'arcafold.com/payments';
+/** Where the storage emails' buttons go: Plans, after signing in on the site. */
+export const PLANS_LINK = 'https://arcafold.com/settings/plans';
+const HELP_URL = 'arcafold.com/help';
 
 const PLAN_NAMES: Readonly<Record<PaidPlanId, string>> = {
   plus: 'Plus',
@@ -143,4 +146,56 @@ export function uploadsDeletedMail(to: string, photos: number, bytes: number, le
     after,
     `To store more, choose a plan from Plans (${PLANS_URL}).`,
   ]);
+}
+
+/** What Plus gives, for the emails that offer more storage. Prices from the shared list. */
+function plusLine(): string {
+  return `Plus gives you 50 GB, about 12,000 photos, for ${rupees(PLAN_PRICES_INR.plus.monthly)} a month.`;
+}
+
+/** Sent once, right after sign-up on the website or a phone. */
+export function welcomeMail(to: string, name: string): Mail {
+  const hello = name.trim() ? `Hi ${name.trim()}, your` : 'Your';
+  return compose(
+    to,
+    'Welcome to Arcafold',
+    [
+      `${hello} account is ready. Photos are encrypted on your device before they’re uploaded, so only you can open them.`,
+      'Keep your recovery key somewhere safe. It’s the only way back in if you forget your password.',
+      `The Free plan has 1 GB, about 250 photos, with every feature. When you need more room, ${plusLine()}`,
+      `You can choose a plan any time at arcafold.com. Questions? ${HELP_URL}`,
+    ],
+    { button: { label: 'See plans', url: PLANS_LINK, after: 2 } },
+  );
+}
+
+/** Sent once, when an account on Free passes 80% of its 1 GB. */
+export function storageNearlyFullMail(to: string, used: number): Mail {
+  return compose(
+    to,
+    'You’ve used 80% of your Arcafold storage',
+    [
+      `Your account is using ${gigabytes(used)} of the Free plan’s 1 GB. Once it’s full, new photos won’t upload until there’s room.`,
+      `${plusLine()} Cancel any time.`,
+      'Or delete photos and files you don’t need.',
+    ],
+    { button: { label: 'Get more storage', url: PLANS_LINK, after: 1 } },
+  );
+}
+
+/**
+ * Sent when an account on Free is turned away for lack of space, and once more a week later
+ * if it still is.
+ */
+export function storageFullMail(to: string, reminder: boolean): Mail {
+  return compose(
+    to,
+    reminder ? 'Your Arcafold storage is still full' : 'Your Arcafold storage is full',
+    [
+      'Your account has used all of the Free plan’s 1 GB, so new photos and files can’t upload. Everything already stored is safe.',
+      `${plusLine()} Photos waiting on your devices upload as soon as you have it.`,
+      'Or delete photos and files you don’t need to make room.',
+    ],
+    { button: { label: 'Get more storage', url: PLANS_LINK, after: 1 } },
+  );
 }

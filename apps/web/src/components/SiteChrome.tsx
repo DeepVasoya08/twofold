@@ -65,6 +65,11 @@ export function SiteFooter() {
             <Link to={paths.recover}>Use a recovery key</Link>
           </div>
           <div className="site-footer__column">
+            <h2 className="site-footer__heading">Help</h2>
+            <Link to={paths.help}>Help and questions</Link>
+            <a href="mailto:support@arcafold.com">support@arcafold.com</a>
+          </div>
+          <div className="site-footer__column">
             <h2 className="site-footer__heading">Legal</h2>
             <Link to={paths.privacy}>Privacy Policy</Link>
             <Link to={paths.terms}>Terms of Use</Link>
