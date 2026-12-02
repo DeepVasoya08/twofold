@@ -482,10 +482,13 @@ export async function findProfilePhoto(
   db: D1Database,
   space: string,
 ): Promise<StoredProfilePhoto | null> {
-  return db
-    .prepare('SELECT id, meta, image FROM profile_photos WHERE space = ?')
-    .bind(space)
-    .first<StoredProfilePhoto>();
+  return (
+    db
+      // A built-in avatar is stored with an empty image (the column predates avatars).
+      .prepare("SELECT id, meta, NULLIF(image, '') AS image FROM profile_photos WHERE space = ?")
+      .bind(space)
+      .first<StoredProfilePhoto>()
+  );
 }
 
 /**
@@ -506,7 +509,7 @@ export async function replaceProfilePhoto(
          ON CONFLICT (space) DO UPDATE SET
            id = excluded.id, meta = excluded.meta, image = excluded.image, size = excluded.size`,
       )
-      .bind(space, photo.id, photo.meta, photo.image, size),
+      .bind(space, photo.id, photo.meta, photo.image ?? '', size),
   ]);
   const row = previous?.results[0] as { size: number } | undefined;
   return row?.size ?? 0;

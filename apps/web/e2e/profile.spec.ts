@@ -131,3 +131,63 @@ test('name and profile photo can be changed, and stay after unlocking again', as
   await expect(profileImage(page)).toHaveCount(0);
   await expect(page.locator('.profile .avatar')).toHaveText('SR');
 });
+
+test('a built-in avatar can be chosen instead of a photo, per space', async ({ page }) => {
+  const profileArt = () => page.locator('.profile .avatar svg.avatar-art');
+  await signUp(page);
+  await goTo(page, 'Settings');
+  await page.getByRole('button', { name: 'Edit profile' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Edit profile' });
+  await dialog.getByRole('button', { name: 'Choose avatar' }).click();
+
+  const chooser = page.getByRole('dialog', { name: 'Choose an avatar' });
+  const avatars = chooser.getByRole('radiogroup', { name: 'Avatars' });
+  await expect(avatars.getByRole('radio')).toHaveCount(36);
+  // Arrow keys move the choice; clicking picks one outright.
+  await avatars.getByRole('radio', { name: 'Arch on cobalt' }).click();
+  await expect(avatars.getByRole('radio', { name: 'Arch on cobalt' })).toBeChecked();
+  await page.keyboard.press('ArrowRight');
+  await expect(avatars.getByRole('radio', { name: 'Arch on cobalt' })).not.toBeChecked();
+  // Shuffle deals them again and picks one at random; all 36 are still there.
+  await chooser.getByRole('button', { name: 'Shuffle' }).click();
+  await expect(avatars.getByRole('radio')).toHaveCount(36);
+  await expect(avatars.getByRole('radio', { checked: true })).toHaveCount(1);
+  await avatars.getByRole('radio', { name: 'Keyhole on sage' }).click();
+  await chooser.getByRole('button', { name: 'Use this avatar' }).click();
+
+  await expect(dialog.getByRole('button', { name: 'Change avatar' })).toBeVisible();
+  await expect(dialog.locator('svg.avatar-art')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(profileArt()).toBeVisible();
+  await expect(page.locator('.shell__account svg.avatar-art')).toBeVisible();
+
+  // It's sealed on the server and comes back after unlocking again.
+  await lock(page);
+  await unlockWith(page, MAIN_PASSWORD);
+  await goTo(page, 'Settings');
+  await expect(profileArt()).toBeVisible();
+  await page.getByRole('button', { name: 'Edit profile' }).click();
+  await dialog.getByRole('button', { name: 'Change avatar' }).click();
+  await expect(avatars.getByRole('radio', { name: 'Keyhole on sage' })).toBeChecked();
+  await chooser.getByRole('button', { name: 'Back' }).click();
+
+  // A photo replaces it.
+  await dialog.getByLabel('Choose a profile photo').setInputFiles({
+    name: 'me.png',
+    mimeType: 'image/png',
+    buffer: PNG,
+  });
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(profileImage(page)).toBeVisible();
+  await expect(profileArt()).toHaveCount(0);
+
+  // The private space shows initials until it gets an avatar of its own.
+  await setUpPrivateSpace(page);
+  await lock(page);
+  await unlockWith(page, PRIVATE_PASSWORD);
+  await goTo(page, 'Settings');
+  await expect(profileArt()).toHaveCount(0);
+  await expect(profileImage(page)).toHaveCount(0);
+});

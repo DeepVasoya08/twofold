@@ -110,7 +110,7 @@ export function AppShell({ children, uploadAlbumId }: AppShellProps) {
   const uploadTarget = target && !canFillAlbum(target) ? undefined : uploadAlbumId;
   const { lock: lockAccount } = useAccount();
   const me = useMe();
-  const { photo } = useProfile();
+  const { photo, avatar } = useProfile();
   const hasPayments = useBilling().status?.hasPayments === true;
   const { openDialog: openUpload } = useUploads();
   const isPrivate = space === 'private';
@@ -183,7 +183,7 @@ export function AppShell({ children, uploadAlbumId }: AppShellProps) {
           <StorageMeter compact />
         </div>
         <div className="shell__account">
-          <Avatar person={me} size="sm" src={photo} />
+          <Avatar person={me} size="sm" src={photo} avatar={avatar} />
           <div className="shell__account-text">
             <span className="shell__account-name">{me.name}</span>
             <LockBadge label="Encrypted" />

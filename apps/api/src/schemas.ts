@@ -155,7 +155,10 @@ export const trashSchema = z.strictObject({
     .refine((photos) => new Set(photos.map((photo) => photo.id)).size === photos.length),
 });
 
-/** An encrypted profile photo: secretstream output, at most STORAGE_SIZES.maxProfilePhoto. */
+/**
+ * A profile picture. A photo is secretstream output, at most STORAGE_SIZES.maxProfilePhoto;
+ * a built-in avatar has no image (its id is sealed in `meta`, which the server can't read).
+ */
 export const profilePhotoSchema = z.strictObject({
   id: recordId,
   meta: sealedRecord,
@@ -163,7 +166,8 @@ export const profilePhotoSchema = z.strictObject({
     .string()
     .min(base64UrlLength(41))
     .max(base64UrlLength(STORAGE_SIZES.maxProfilePhoto))
-    .regex(/^[A-Za-z0-9_-]+$/),
+    .regex(/^[A-Za-z0-9_-]+$/)
+    .nullable(),
 });
 
 export const emptySchema = z.strictObject({});
