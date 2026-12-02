@@ -62,6 +62,7 @@ import { SmartAlbumScreen } from './SmartAlbumScreen';
 import { Albums } from './Albums';
 import { People } from './People';
 import { PersonScreen } from './PersonScreen';
+import { ImportScreen } from './ImportScreen';
 import { RecentlyDeleted } from './RecentlyDeleted';
 import { SearchScreen } from './SearchScreen';
 import { BiometricSheet } from './BiometricSheet';
@@ -238,10 +239,13 @@ export function Home({ session }: { session: Session }) {
 }
 
 function HomeScreens({ session, inset }: { session: Session; inset: number }) {
-  const { space, onSystemScreen } = useAccount();
+  const { space, onSystemScreen, holdLock } = useAccount();
   const palette = usePalette();
   const notice = useNotice();
   const library = useLibrary(session);
+  // An import keeps the app from locking by itself until it ends, as on the web.
+  const importing = library.imports.phase === 'running';
+  useEffect(() => (importing ? holdLock() : undefined), [importing, holdLock]);
   // Each photo's shape, for the uncropped view.
   const photoAspect = useMemo(() => {
     const shapes = new Map(
@@ -260,6 +264,7 @@ function HomeScreens({ session, inset }: { session: Session; inset: number }) {
   const [favoritesOpen, setFavoritesOpen] = useState(false);
   const [naming, setNaming] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   /**
    * The sharing screen: for one album (by id), a folder or file in Files (by the row it's
    * shared through), or the whole library.
@@ -986,6 +991,25 @@ function HomeScreens({ session, inset }: { session: Session; inset: number }) {
                   setSharing({ albumId: null });
                 }}
                 onJoin={openJoin}
+                onImport={() => {
+                  setImportOpen(true);
+                }}
+              />
+            ) : null}
+            {importOpen ? (
+              <ImportScreen
+                library={library}
+                onClose={() => {
+                  setImportOpen(false);
+                }}
+                onAddPhotos={() => {
+                  setImportOpen(false);
+                  setSettingsOpen(false);
+                  pickPhotos();
+                }}
+                onStarted={() => {
+                  void askToNotify();
+                }}
               />
             ) : null}
             {sharing ? (

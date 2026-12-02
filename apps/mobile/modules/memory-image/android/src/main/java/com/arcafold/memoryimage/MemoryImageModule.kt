@@ -40,6 +40,16 @@ class MemoryImageModule : Module() {
       ArrayBuffer(buffer)
     }
 
+    AsyncFunction("previewAsync") { id: String, maxSide: Int, quality: Int ->
+      val (jpeg, width, height) =
+        MemoryImages.preview(id, maxSide, quality)
+          ?: throw CodedException("ERR_IMAGE", "That image can't be read.", null)
+      val buffer = ByteBuffer.allocateDirect(jpeg.size).put(jpeg)
+      jpeg.fill(0)
+      buffer.flip()
+      mapOf("thumb" to ArrayBuffer(buffer), "width" to width, "height" to height)
+    }
+
     View(MemoryImageView::class) {
       Events("onTap", "onZoom")
       Prop("imageId") { view: MemoryImageView, id: String? -> view.setImageId(id) }

@@ -38,6 +38,21 @@ or a native module.
   (`ui/brand.tsx`, the same artwork as the web) and their form on a card. Password fields have an eye button to show what's typed. A form's problem
   shows in a red banner by the button, and sign-up takes you back to the first field that
   needs fixing.
+- Import (`screens/ImportScreen.tsx`, Settings > Import > Import photos): brings a Google
+  Takeout export or a copy of iCloud Photos (privacy.apple.com) into the open space, with
+  the same planning, year picking, album making, fingerprint skipping and dating as the web
+  (all shared in `@arcafold/core/import/*`). The zips are picked with Android's file picker
+  and read where they are (`import/export-sources.ts`): the shared zip reader
+  (`@arcafold/core/zip/reader`) asks `PhotoPicker.rangeAsync` for the directory, then
+  `PhotoPicker.unpackAsync` undoes each photo natively (Android's own inflater) and checks
+  its size and CRC-32, so a 50 GB export is never copied or held in memory. Previews of
+  imported photos are made natively from the bytes in memory (`MemoryImages.previewAsync`).
+  The importer runs per opening of the library (`import/library-import.ts`); its photos
+  count in the upload notification and its foreground service, so it carries on in the
+  background. As on the web, an import keeps the app from locking by itself until it ends
+  (`holdLock` in `session/account.tsx`); locking by hand stops it, and in the private space
+  nothing about it is left in the notification shade. The Apple tab points to Add photos for
+  photos already on the phone, since Apple has no way for other apps to read iCloud.
 - The recovery key: "Download key", or ticking "I've saved my recovery key", saves it as
   `arcafold-recovery-key.txt` (the same text as the web app's download, from
   `@arcafold/core/recovery-file`). `modules/save-file` opens Android's own "Save to" screen

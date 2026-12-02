@@ -58,6 +58,8 @@ import { BackgroundUploads } from './background-uploads';
 import { closeUploads } from './close-uploads';
 import { Originals } from './originals';
 import { preparePicked } from './prepare';
+import { CLOSED_IMPORT, importDeps, newImporter, watchedImport } from '../import/library-import';
+import type { Importer, ImporterState } from '@arcafold/core/import/importer';
 
 export interface Library {
   status: 'loading' | 'ready' | 'failed';
@@ -192,6 +194,12 @@ export interface Library {
   ) => Promise<DeleteResult>;
   /** Keeps them in the gallery. */
   keepOriginals: () => void;
+  /**
+   * Bringing photos in from a Google Photos or Apple Photos export, into the open space. It
+   * runs while the library is open, and ends when it closes.
+   */
+  importer: Importer;
+  imports: ImporterState;
 }
 
 /** Why a photo shared with you can't be deleted. */
@@ -270,6 +278,12 @@ export function useLibrary(session: Session): Library {
   // What was moved in during this opening; locking forgets it.
   const originals = useMemo(() => newOriginals(uploader), [uploader]);
   const originalCount = useSyncExternalStore(originals.subscribe, originals.getCount);
+  // One importer per opening too; locking ends an import (as on the web).
+  const importer = useMemo(() => newImporter(keys, attempt), [keys, attempt]);
+  const imports = useSyncExternalStore(importer.subscribe, importer.getState);
+  // The photos as they are now, for an import putting one already here into an album (and
+  // the folder steps below).
+  const photosNow = useRef(photos);
 
   useEffect(() => {
     let stopped = false;
@@ -306,6 +320,24 @@ export function useLibrary(session: Session): Library {
       preview: memoryPreviews,
     });
     const watching = backgroundUploads.watch(uploader, { notice: !moving });
+    importer.connect(
+      importDeps({
+        store,
+        images: MemoryImages,
+        photo: (photoId) => photosNow.current.find((each) => each.id === photoId),
+        onStored: (added) => {
+          if (stopped) return;
+          setPhotos((current) => [...added, ...current]);
+        },
+        onChanged: (changed) => {
+          if (stopped) return;
+          setPhotos((current) => current.map((each) => (each.id === changed.id ? changed : each)));
+        },
+      }),
+    );
+    const watchingImport = backgroundUploads.watchCounts(watchedImport(importer), {
+      notice: !moving,
+    });
     store.list().then(
       (loaded) => {
         if (stopped) return;
@@ -340,6 +372,12 @@ export function useLibrary(session: Session): Library {
       opened.current = null;
       counting.current = null;
       thumbLoader.stop();
+      // An import ends here. In the private space nothing about it is left in the notification
+      // shade; in the main library the notice says how many photos came in.
+      if (moving) watchingImport.drop();
+      importer.dispose();
+      importer.connect(CLOSED_IMPORT);
+      watchingImport.stop();
       MemoryImages.clear();
       forgetOpened();
       // The main library's photos on their way still finish, then the keys they used go;
@@ -353,7 +391,7 @@ export function useLibrary(session: Session): Library {
         },
       });
     };
-  }, [keys, attempt, uploader, originals, moving]);
+  }, [keys, attempt, uploader, originals, moving, importer]);
 
   const requestThumbs = useCallback((photoIds: readonly string[], onScreen?: boolean) => {
     loader.current?.request(photoIds, onScreen);
@@ -589,7 +627,6 @@ export function useLibrary(session: Session): Library {
 
   // What the folder steps below read as they report, without waiting for a render.
   const foldersNow = useRef(folders);
-  const photosNow = useRef(photos);
   const trashNow = useRef(trash);
   useEffect(() => {
     foldersNow.current = folders;
@@ -924,5 +961,7 @@ export function useLibrary(session: Session): Library {
     originals: originalCount,
     deleteOriginals,
     keepOriginals,
+    importer,
+    imports,
   };
 }

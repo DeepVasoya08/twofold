@@ -18,6 +18,13 @@ export interface Watched {
   getState: () => UploaderState;
 }
 
+/** Something that isn't an uploader but runs like one (an import), by its counts. */
+export interface WatchedCounts {
+  subscribe: (listener: () => void) => () => void;
+  /** Photos on their way, and those done or failed so far in its current run. */
+  getCounts: () => { running: number; done: number; failed: number };
+}
+
 /** How one uploader is followed. */
 export interface WatchOptions {
   /**
@@ -92,6 +99,54 @@ export class BackgroundUploads {
       tally.followed = false;
       tally.running = 0;
       tally.statuses.clear();
+      if (!keepCounts) this.tallies.delete(tally);
+      this.refresh();
+    };
+    return {
+      stop: () => {
+        end(true);
+      },
+      drop: () => {
+        end(false);
+      },
+    };
+  }
+
+  /**
+   * Follows an import the same way as an uploader, by its counts: its photos count toward the
+   * notification while it runs, and in the notice at the end.
+   */
+  watchCounts(source: WatchedCounts, { notice }: WatchOptions): Watching {
+    const tally: Tally = {
+      statuses: new Map(),
+      running: 0,
+      done: 0,
+      failed: 0,
+      notice,
+      followed: true,
+    };
+    this.tallies.add(tally);
+    let last = { done: 0, failed: 0 };
+    const update = () => {
+      const counts = source.getCounts();
+      // A new run of the import counts from nothing.
+      if (counts.done < last.done || counts.failed < last.failed) last = { done: 0, failed: 0 };
+      tally.running = counts.running;
+      if (!this.active && counts.running > 0) this.start();
+      if (this.active) {
+        tally.done += counts.done - last.done;
+        tally.failed += counts.failed - last.failed;
+      }
+      last = { done: counts.done, failed: counts.failed };
+      this.refresh();
+    };
+    const unsubscribe = source.subscribe(update);
+    update();
+    const end = (keepCounts: boolean) => {
+      if (!tally.followed) return;
+      unsubscribe();
+      tally.followed = false;
+      tally.running = 0;
       if (!keepCounts) this.tallies.delete(tally);
       this.refresh();
     };

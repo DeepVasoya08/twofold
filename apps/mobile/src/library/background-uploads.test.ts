@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { UploadItem, UploaderState } from '@arcafold/core/upload/uploader';
 
 import { BackgroundUploads } from './background-uploads';
-import type { Watched } from './background-uploads';
+import type { Watched, WatchedCounts } from './background-uploads';
 
 function fakeUploader() {
   let state: UploaderState = { items: [], dialogOpen: true };
@@ -185,5 +185,49 @@ describe('BackgroundUploads', () => {
       main.set([item(1, 'done')]);
       expect(service.notifyFinished).toHaveBeenCalledWith('Arcafold', '2 photos added');
     });
+  });
+
+  it('follows an import by its counts, alongside uploads', () => {
+    const { service, uploads } = setup(false);
+    let counts = { running: 0, done: 0, failed: 0 };
+    const listeners = new Set<() => void>();
+    const importer: WatchedCounts = {
+      subscribe: (listener) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+      getCounts: () => counts,
+    };
+    const set = (next: typeof counts) => {
+      counts = next;
+      for (const listener of listeners) listener();
+    };
+    uploads.watchCounts(importer, { notice: true });
+    set({ running: 3, done: 0, failed: 0 });
+    expect(service.show).toHaveBeenLastCalledWith('0 of 3', 0, 3);
+    set({ running: 1, done: 1, failed: 1 });
+    expect(service.show).toHaveBeenLastCalledWith('2 of 3', 2, 3);
+    set({ running: 0, done: 2, failed: 1 });
+    expect(service.stop).toHaveBeenCalledTimes(1);
+    expect(service.notifyFinished).toHaveBeenCalledWith(
+      'Arcafold',
+      '2 photos added, 1 couldn’t be',
+    );
+    // A new run counts from nothing.
+    set({ running: 0, done: 0, failed: 0 });
+    set({ running: 2, done: 0, failed: 0 });
+    expect(service.show).toHaveBeenLastCalledWith('0 of 2', 0, 2);
+  });
+
+  it('takes an import’s counts back when it’s dropped', () => {
+    const { service, uploads } = setup(false);
+    const importer: WatchedCounts = {
+      subscribe: () => () => undefined,
+      getCounts: () => ({ running: 2, done: 1, failed: 0 }),
+    };
+    const watching = uploads.watchCounts(importer, { notice: false });
+    watching.drop();
+    expect(service.stop).toHaveBeenCalledTimes(1);
+    expect(service.notifyFinished).not.toHaveBeenCalled();
   });
 });

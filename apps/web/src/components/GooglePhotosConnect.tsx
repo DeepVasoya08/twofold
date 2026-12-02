@@ -10,8 +10,8 @@ import {
   pickedItems,
   pickerClient,
   waitForPicks,
-} from '../lib/import/google-picker';
-import type { PickerClient, PickerSession } from '../lib/import/google-picker';
+} from '@arcafold/core/import/google-picker';
+import type { PickerClient, PickerSession } from '@arcafold/core/import/google-picker';
 import { FormAlert } from './FormAlert';
 import { Icon } from './Icon';
 import { errorMessage } from '@arcafold/core/errors';

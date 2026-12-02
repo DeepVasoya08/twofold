@@ -8,13 +8,11 @@ import {
 } from 'react';
 import type { ReactNode } from 'react';
 
-import { sidecarDetails } from '../lib/import/takeout';
-import type { SidecarDetails } from '../lib/import/takeout';
-import type { ImportItem } from '../lib/import/takeout';
-import { photoTakenAt } from '@arcafold/core/photo-date';
+import { importedPhoto } from '@arcafold/core/import/prepare';
+import type { ImportItem } from '@arcafold/core/import/takeout';
 import { loadThumbnailer } from '../lib/thumbnail-service';
-import { Importer } from './importer';
-import type { ImportJob, ImporterDeps, ImporterState } from './importer';
+import { Importer } from '@arcafold/core/import/importer';
+import type { ImportJob, ImporterDeps, ImporterState } from '@arcafold/core/import/importer';
 import { useVault } from './vault';
 import { FormError } from '@arcafold/core/errors';
 import type { NewPhoto } from '@arcafold/core/library/space-store';
@@ -34,20 +32,9 @@ interface ImportsValue extends ImporterState {
 
 const ImportsContext = createContext<ImportsValue | null>(null);
 
-/** What Google's details say about a photo, if they're there and readable. */
-async function readSidecar(item: ImportItem): Promise<SidecarDetails> {
-  if (!item.sidecar) return {};
-  try {
-    return sidecarDetails(await item.sidecar.read());
-  } catch {
-    return {};
-  }
-}
-
 /**
- * Makes what the vault stores from an exported photo: a JPEG preview, when it was taken (the
- * photo's own EXIF date first, then the export's records, then the file's date), and whether
- * it was a favorite.
+ * Makes what the vault stores from an exported photo: a JPEG preview made here, and its date
+ * and favorite (see importedPhoto).
  */
 async function prepareImport(
   item: ImportItem,
@@ -55,18 +42,11 @@ async function prepareImport(
 ): Promise<NewPhoto> {
   const thumbnail = await (await loadThumbnailer())(new Blob([original], { type: item.type }));
   if (!thumbnail) throw new FormError('Arcafold can’t read this image.');
-  const sidecar = await readSidecar(item);
-  const fallback = item.takenAt ?? sidecar.takenAt ?? item.source.lastModified ?? 0;
-  const photo: NewPhoto = {
+  return importedPhoto(item, original, {
     thumb: thumbnail.bytes,
-    full: original,
-    type: item.type,
     width: thumbnail.width,
     height: thumbnail.height,
-    takenAt: photoTakenAt(original, fallback),
-  };
-  if (item.favorite ?? sidecar.favorite) photo.favorite = true;
-  return photo;
+  });
 }
 
 /**

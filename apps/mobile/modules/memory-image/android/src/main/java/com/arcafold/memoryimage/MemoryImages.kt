@@ -136,6 +136,58 @@ object MemoryImages {
     }
   }
 
+  /**
+   * A JPEG preview of the picture for `id`, no larger than `maxSide`, upright, with the
+   * picture's own width and height (upright too); null for an unknown id or bad bytes. For a
+   * photo whose bytes are already here (an import), as PhotoPicker's previewAsync is for a
+   * picked one. Runs on the caller's thread.
+   */
+  fun preview(id: String, maxSide: Int, quality: Int): Triple<ByteArray, Int, Int>? {
+    val bytes = images[id] ?: return null
+    var longest = 0
+    var shortest = 0
+    val bitmap =
+      try {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+          ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(bytes))) { decoder, info, _ ->
+            longest = maxOf(info.size.width, info.size.height)
+            shortest = minOf(info.size.width, info.size.height)
+            if (longest > maxSide) {
+              val scale = maxSide.toDouble() / longest
+              decoder.setTargetSize(
+                maxOf(1, (info.size.width * scale).toInt()),
+                maxOf(1, (info.size.height * scale).toInt()),
+              )
+            }
+            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+          }
+        } else {
+          val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+          BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+          longest = maxOf(bounds.outWidth, bounds.outHeight)
+          shortest = minOf(bounds.outWidth, bounds.outHeight)
+          decodeWithBitmapFactory(bytes, maxSide)
+        }
+      } catch (error: Exception) {
+        null
+      } catch (error: OutOfMemoryError) {
+        null
+      } ?: return null
+    var shown = bitmap
+    val side = maxOf(shown.width, shown.height)
+    if (side > maxSide) {
+      val scale = maxSide.toFloat() / side
+      shown = Bitmap.createScaledBitmap(bitmap, maxOf(1, (bitmap.width * scale).toInt()), maxOf(1, (bitmap.height * scale).toInt()), true)
+      if (shown !== bitmap) bitmap.recycle()
+    }
+    // The decoder turns the picture upright; the photo's size follows the same way round.
+    val wide = shown.width >= shown.height
+    val out = java.io.ByteArrayOutputStream()
+    shown.compress(Bitmap.CompressFormat.JPEG, quality.coerceIn(1, 100), out)
+    shown.recycle()
+    return Triple(out.toByteArray(), if (wide) longest else shortest, if (wide) shortest else longest)
+  }
+
   private fun decode(bytes: ByteArray, maxSide: Int): Bitmap? =
     try {
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) decodeWithImageDecoder(bytes, maxSide)
