@@ -49,7 +49,13 @@ than runs can copy. It logs only counts, never file names.
 
 ## How the nightly export works
 
-`.github/workflows/backup.yml` runs at 20:30 UTC (02:00 in India) and on demand:
+`.github/workflows/backup.yml` tries three times a night, at 20:30, 23:17 and 01:43 UTC
+(02:00, 04:47 and 07:13 in India), and runs on demand. GitHub starts scheduled runs hours
+late, or drops them, when Actions is busy, so each try first reads this workflow's earlier
+runs (with the job's own token, which can only read Actions) and exports only if no export
+has succeeded since 18:00 UTC (23:30 in India). The first try GitHub starts makes that
+night's backup, and the others stop after that check. A run started by hand always exports.
+Each export:
 
 1. `wrangler d1 export DB --remote` writes the whole database as SQL on the runner. Its
    output goes to a file and is shown with every link removed (`backup redact`): it
