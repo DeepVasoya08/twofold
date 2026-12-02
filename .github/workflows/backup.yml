@@ -5,7 +5,12 @@ name: Backup
 # export never leaves the runner. The variables and secrets live in the production environment.
 on:
   schedule:
-    - cron: '30 20 * * *' # 02:00 in India, when the app is quietest
+    # GitHub starts scheduled runs hours late, or drops them, when Actions is busy, so there
+    # are three tries a night (02:00, 04:47 and 07:13 in India, when the app is quietest).
+    # A try exports only if no export has succeeded since 18:00 UTC (23:30 in India).
+    - cron: '30 20 * * *'
+    - cron: '17 23 * * *'
+    - cron: '43 1 * * *'
   workflow_dispatch:
 
 permissions:
@@ -16,8 +21,53 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  due:
+    name: Check tonight's backups
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Reads this workflow's earlier runs, nothing else.
+    permissions:
+      actions: read
+    outputs:
+      due: ${{ steps.check.outputs.due }}
+    steps:
+      - name: Look for an export since 18:00 UTC
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -uo pipefail
+          due=true
+          # A run started by hand always exports.
+          if [ "$EVENT" = schedule ]; then
+            since="$(date -u +%Y-%m-%d)T18:00:00Z"
+            if [ "$(date -u +%H)" -lt 18 ]; then
+              since="$(date -u -d yesterday +%Y-%m-%d)T18:00:00Z"
+            fi
+            if runs=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/backup.yml/runs" \
+              -f created=">=$since" -f per_page=50 --jq '.workflow_runs[].id'); then
+              for run in $runs; do
+                exported=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs" \
+                  --jq '[.jobs[].steps[]? | select(.name == "Export, seal and upload" and .conclusion == "success")] | length') ||
+                  exported=0
+                if [ "$exported" -gt 0 ]; then
+                  echo "Run $run already exported the database since $since, so this try doesn't."
+                  due=false
+                  break
+                fi
+              done
+            else
+              # Better an extra export than a night without one.
+              echo "::warning::Couldn't read the earlier runs, so this try exports anyway."
+            fi
+          fi
+          echo "due=$due" >> "$GITHUB_OUTPUT"
+
   d1:
     name: Back up D1
+    needs: due
+    if: needs.due.outputs.due == 'true'
     runs-on: ubuntu-latest
     # Environment variables and secrets are only visible to a job inside its environment,
     # and never to a job-level `if`.

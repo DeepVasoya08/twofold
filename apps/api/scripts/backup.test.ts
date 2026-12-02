@@ -128,4 +128,21 @@ describe('workflows', () => {
     }
     expect(exports).toBeGreaterThan(0);
   });
+
+  it('back up the database with three tries a night, exporting only once', async () => {
+    const text = await readFile(new URL('backup.yml', workflows), 'utf8');
+    const tries = [...text.matchAll(/- cron: '(\d+) (\d+) \* \* \*'/g)].map(([, minute, hour]) => ({
+      minute: Number(minute),
+      hour: Number(hour),
+    }));
+    expect(new Set(tries.map(({ minute, hour }) => hour * 60 + minute)).size).toBe(3);
+    // GitHub is busiest at the start of each hour.
+    expect(tries.every(({ minute }) => minute !== 0)).toBe(true);
+    // The check finds earlier exports by the name of the step that makes them...
+    const step = /select\(\.name == "([^"]+)" and \.conclusion == "success"\)/.exec(text)?.[1];
+    expect(step).toBeDefined();
+    expect(text).toContain(`- name: ${String(step)}\n`);
+    // ...and that step's job runs only when the check finds none.
+    expect(text).toContain("needs: due\n    if: needs.due.outputs.due == 'true'\n");
+  });
 });

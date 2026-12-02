@@ -11,6 +11,13 @@ patchedDependencies:
   onnxruntime-react-native@1.24.3: patches/onnxruntime-react-native@1.24.3.patch
   react-native-libsodium@1.7.0: patches/react-native-libsodium@1.7.0.patch
 
+# Versions forced on purpose, each with why. Take one out once the package that pins it updates.
+overrides:
+  # ws denial of service through automatic pong replies (GHSA-37g9-w4hg-h9qr, 2026-12-01).
+  # miniflare (wrangler's local runtime) pins ws 8.21.0 exactly, and even its latest release
+  # does; 8.23.1 is the fixed release of the same major version.
+  miniflare>ws: 8.23.1
+
 # Audit findings ignored on purpose, each with why. Take one out once a fixed version ships.
 auditConfig:
   ignoreGhsas:
