@@ -19,6 +19,12 @@ import type { RazorpayPayment, RazorpaySubscription, SubscriptionStatus } from '
 /** How long a plan keeps counting after a renewal fails, while Razorpay retries. */
 export const GRACE_MS = 7 * 24 * 60 * 60 * 1000;
 
+/**
+ * How long an account may stay over the Free plan's limit after its last plan ends, before
+ * its newest uploads go (docs/billing.md, "After a plan ends").
+ */
+export const OVER_LIMIT_MS = 90 * 24 * 60 * 60 * 1000;
+
 /** How long one subscribe request holds the account's lock. */
 const SUBSCRIBE_LOCK_MS = 30_000;
 
@@ -417,13 +423,17 @@ export async function billingStatus(
   accountId: string,
   now: number,
 ): Promise<Omit<BillingStatus, 'available'>> {
-  const [current, scheduled, anyPayment] = await Promise.all([
+  const [current, scheduled, anyPayment, over] = await Promise.all([
     currentPlan(db, accountId, now),
     scheduledSubscriptions(db, accountId, now),
     db
       .prepare('SELECT 1 AS yes FROM billing_payments WHERE account_id = ? LIMIT 1')
       .bind(accountId)
       .first<{ yes: number }>(),
+    db
+      .prepare('SELECT since FROM billing_over_limit WHERE account_id = ?')
+      .bind(accountId)
+      .first<{ since: number }>(),
   ]);
   const next = scheduled[0];
   const scheduledPlan: ScheduledPlan | null =
@@ -441,6 +451,7 @@ export async function billingStatus(
       paymentFailed: false,
       scheduled: scheduledPlan,
       hasPayments,
+      overLimit: over ? { since: over.since, deleteFrom: over.since + OVER_LIMIT_MS } : null,
     };
   }
   return {
@@ -452,6 +463,8 @@ export async function billingStatus(
     paymentFailed: current.status === 'pending' || current.status === 'halted',
     scheduled: scheduledPlan,
     hasPayments,
+    // On a plan again: the hourly check stops the clock.
+    overLimit: null,
   };
 }
 

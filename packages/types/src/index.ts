@@ -294,6 +294,20 @@ export interface BillingStatus {
   scheduled: ScheduledPlan | null;
   /** Whether the account has any payment, paid or failed (payment history has lines). */
   hasPayments: boolean;
+  /**
+   * Set while the account's last paid plan has ended and it still stores more than the Free
+   * plan allows: uploads are refused, and from `deleteFrom` (ms) its newest uploads go until
+   * it is under the limit. Null otherwise.
+   */
+  overLimit: OverLimit | null;
+}
+
+/** An account over the Free plan's limit after its plan ended (`BillingStatus.overLimit`). */
+export interface OverLimit {
+  /** When the last paid plan ended (ms). */
+  since: number;
+  /** When the newest uploads start to go if the account is still over (ms). */
+  deleteFrom: number;
 }
 
 /** A plan that starts later, set up in advance (`BillingStatus.scheduled`). */
