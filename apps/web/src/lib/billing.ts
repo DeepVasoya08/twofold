@@ -3,6 +3,7 @@ import { PLAN_PRICES_INR, PLAN_STORAGE } from '@arcafold/types';
 import type {
   BillingPayment,
   BillingStatus,
+  OverLimit,
   PaidPlanId,
   PaymentStatus,
   PlanChange,
@@ -61,7 +62,8 @@ export function formatDay(ms: number): string {
 /** One sentence on where the plan stands: renewing, ending, or a failed payment. */
 export function planStatusLine(status: BillingStatus): string {
   if (status.plan === 'free' || status.paidUntil === null) {
-    return `${storageLine('free')} for everything your account stores.`;
+    const free = `${storageLine('free')} for everything your account stores.`;
+    return status.overLimit ? `${free} ${overLimitLine(status.overLimit)}` : free;
   }
   const storage = `${storageLine(status.plan)} for everything your account stores.`;
   if (status.paymentFailed) {
@@ -75,7 +77,15 @@ export function planStatusLine(status: BillingStatus): string {
   if (next) {
     return `${storage} On ${formatDay(next.startsAt)} it switches to ${PLAN_NAMES[next.plan]}, ${priceLine(next.plan, next.period)}.`;
   }
-  return `${storage} Ends on ${formatDay(status.paidUntil)}, and won’t renew. Nothing is deleted when it ends.`;
+  return `${storage} Ends on ${formatDay(status.paidUntil)}, and won’t renew.`;
+}
+
+/**
+ * What being over Free's limit after a plan has ended means (docs/billing.md, "After a plan
+ * ends"): uploads are paused, and the newest go from `deleteFrom`.
+ */
+export function overLimitLine(overLimit: OverLimit): string {
+  return `You’re over it, so uploads are paused. Choose a plan or delete enough to get under it before ${formatDay(overLimit.deleteFrom)}, or your newest uploads will be deleted until you are.`;
 }
 
 const PAYMENT_STATUS: Readonly<Record<PaymentStatus, string>> = {

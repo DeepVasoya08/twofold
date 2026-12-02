@@ -144,6 +144,8 @@ describe('Recently deleted', () => {
       // A random name for the photo's files in R2, not a date either.
       'blob',
       'refund_tag',
+      // The upload time is in here, but sealed with the Worker's key (owner-links.ts).
+      'uploader',
     ]);
   });
 

@@ -111,6 +111,23 @@ jobs:
           fi
           printf '%s' "$EMAIL_CODE_SECRET" | pnpm exec wrangler secret put EMAIL_CODE_SECRET
 
+      # The key that seals owner links (docs/security.md#owner-links), copied from the
+      # production environment's OWNER_LINK_KEY (base64url of 32 random bytes). Until it
+      # exists, nothing is linked and accounts over their limit are never cleaned up. Only this
+      # step sees it.
+      - name: Set owner link key
+        working-directory: apps/api
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          OWNER_LINK_KEY: ${{ secrets.OWNER_LINK_KEY }}
+        run: |
+          if [ -z "$OWNER_LINK_KEY" ]; then
+            echo "OWNER_LINK_KEY is not set; owner links stay off."
+            exit 0
+          fi
+          printf '%s' "$OWNER_LINK_KEY" | pnpm exec wrangler secret put OWNER_LINK_KEY
+
       # Razorpay (docs/billing.md): the API key, the webhook secret and the plan ids, copied
       # from the production environment's secrets. Until all four exist, plans can't be
       # bought. Only this step sees them.

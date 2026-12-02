@@ -21,6 +21,7 @@ import {
   chooseLabel,
   formatDay,
   formatInr,
+  overLimitLine,
   overLimitOn,
   priceLine,
   storageLine,
@@ -244,6 +245,13 @@ export function Plans() {
       {status && !status.available && (
         <p className="plans__notice" role="status">
           Plans aren’t available yet. You’re on Free, with {storageLine('free')}.
+        </p>
+      )}
+
+      {status?.overLimit && (
+        <p className="plans__notice plans__notice--warning" role="status">
+          Your account stores {formatBytes(used)}, more than Free’s {storageLine('free')}.{' '}
+          {overLimitLine(status.overLimit)}
         </p>
       )}
 
@@ -514,8 +522,9 @@ export function Plans() {
       >
         {overLimitOn('free', used) ? (
           <p className="plans__dialog-warning">
-            You store {formatBytes(used)}, more than Free’s {storageLine('free')}. Nothing is
-            deleted, but once your plan ends, uploads pause until you’re under it.
+            You store {formatBytes(used)}, more than Free’s {storageLine('free')}. Once your plan
+            ends, uploads pause until you’re under it. If you’re still over three months after it
+            ends, your newest uploads are deleted until you’re under it. We’ll email you first.
           </p>
         ) : (
           <p className="plans__dialog-note">Nothing is deleted.</p>

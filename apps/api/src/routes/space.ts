@@ -135,6 +135,7 @@ import {
   uploadTokenQuery,
 } from '../upload-db';
 import { movedQuery, ownRefundKey, refundKeyQuery } from '../space-move';
+import { linkSpace, sealUploader, spaceOwnerQuery, unlinkSpace } from '../owner-links';
 import { albumStamp, bumpStamp, deleteStamp, readStamp } from '../stamp-db';
 import { requireOwner } from './owner';
 import { people } from './people';
@@ -177,12 +178,13 @@ const requireSpace = createMiddleware<AppEnv>(async (c, next) => {
     return account ? c.json({ error: messages.badRequest }, 400) : sessionEnded(c);
   }
   const hash = toBase64Url(await sha256(bytes));
-  const [session, members, uploaders, moved, refundKeys] = await c.env.DB.batch([
+  const [session, members, uploaders, moved, refundKeys, owners] = await c.env.DB.batch([
     sessionAccountQuery(c.env.DB, sessionHash, now),
     memberByTokenQuery(c.env.DB, hash),
     uploadTokenQuery(c.env.DB, hash),
     movedQuery(c.env.DB, hash),
     refundKeyQuery(c.env.DB, hash),
+    spaceOwnerQuery(c.env.DB, hash),
   ]);
   const account = sessionAccountFrom(session?.results ?? []);
   if (!account) return sessionEnded(c);
@@ -204,6 +206,11 @@ const requireSpace = createMiddleware<AppEnv>(async (c, next) => {
   const uploadOnly = uploader !== undefined && !member;
   if (!uploadOnly && mustVerifyEmail(account, c.env)) return verifyEmailFirst(c);
   if (uploader && !member) {
+    // A phone's upload token belongs to the space's owner, so it links the space too.
+    const linked = await c.env.DB.prepare('SELECT 1 FROM space_owners WHERE space = ?')
+      .bind(uploader.space)
+      .first();
+    if (!linked) await linkSpace(c.env, uploader.space, account.id);
     c.set('space', uploader.space);
     c.set('member', null);
     c.set('access', 'upload');
@@ -212,6 +219,10 @@ const requireSpace = createMiddleware<AppEnv>(async (c, next) => {
   c.set('space', member?.space ?? hash);
   c.set('member', member?.id ?? null);
   c.set('access', member ? member.access : 'edit');
+  if (!member && (owners?.results.length ?? 0) === 0) {
+    // The space's own token: the session's account owns it (owner-links.ts).
+    await linkSpace(c.env, hash, account.id);
+  }
   if (!member) {
     // The space's own token tags its uploads with the token the space was first used with.
     const sealed = refundKeys?.results[0] as { sealed: string } | undefined;
@@ -504,7 +515,8 @@ space.post('/photos', async (c) => {
   const sealedFor = fromPhone ? { owner: true as const } : album === null ? null : { album };
   // A phone's backup is the owner's, and takes the owner's tag once sealed again.
   const refundTag = fromPhone ? null : await (await refundTagger(c.get('refundKey')))(body.id);
-  if (!(await insertPendingPhoto(c.env.DB, tag, body, now, sealedFor, refundTag))) {
+  const uploader = (blob: string) => sealUploader(c.env, blob, c.get('account').id, now);
+  if (!(await insertPendingPhoto(c.env.DB, tag, body, now, sealedFor, refundTag, uploader))) {
     await releaseStorage(c, size);
     return c.json({ error: messages.badRequest }, 409);
   }
@@ -936,6 +948,7 @@ space.delete('/', requireOwner, async (c) => {
   await deleteSharing(c.env.DB, tag);
   await deleteUploadKeys(c.env.DB, tag);
   await deleteStamp(c.env.DB, tag);
+  await unlinkSpace(c.env.DB, tag);
   const freed =
     (await deleteProfilePhoto(c.env.DB, tag)) +
     (await deleteFaceData(c.env.DB, tag)) +

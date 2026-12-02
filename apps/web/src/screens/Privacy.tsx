@@ -63,6 +63,15 @@ export function Privacy() {
         labels it as private. Your account’s storage total does count every space you use, including
         a private one.
       </p>
+      <p>
+        For each library, we also keep a sealed record of which account it belongs to, and for each
+        photo, which account uploaded it and when. They are encrypted with a key that only our
+        server holds, so a copy of our database or backups doesn’t show them. We use them for one
+        thing only: if your account stays over its storage limit for three months after a paid plan
+        ends, to delete your newest uploads until it’s under (see the Terms of Use). Anyone who can
+        run our server’s code could read them, which would show that an account has more than one
+        library and how big each is, but never what’s in them.
+      </p>
 
       <h2>What we collect and keep</h2>
       <h3>Your account</h3>
@@ -249,10 +258,10 @@ export function Privacy() {
       <p>
         We keep your account information for as long as you have an account. You can delete your
         account in Settings. That deletes your account, its sessions, and the photos in every space
-        your device has the keys for when you delete it. Encrypted data we can’t link to you any
-        more (for example, a private space whose password wasn’t entered) can’t be decrypted by
-        anyone, and may stay in storage. Deleted data can also remain for up to 30 days in our
-        backups and our provider’s, which hold the same encrypted data and are themselves encrypted.
+        your device has the keys for when you delete it. Encrypted data your device couldn’t delete
+        (for example, a private space whose password wasn’t entered) can’t be decrypted by anyone,
+        and may stay in storage. Deleted data can also remain for up to 30 days in our backups and
+        our provider’s, which hold the same encrypted data and are themselves encrypted.
       </p>
 
       <h2>Your rights</h2>

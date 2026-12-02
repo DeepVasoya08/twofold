@@ -35,7 +35,7 @@ function aboutRequest(info: RequestInfo): Details {
  * Wraps paragraphs (plain text) into the text and HTML bodies of one email. Details, when
  * given, go after the first paragraph.
  */
-function compose(
+export function compose(
   to: string,
   subject: string,
   paragraphs: string[],

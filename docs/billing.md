@@ -27,8 +27,9 @@ yearly payment (`isSubscribable`; not built yet).
   subscription: the plan, the plan's `storage_bytes` when it was bought, `paid_until`, and
   `grace_until` after a failed renewal. It belongs to the account, never to a space.
 - An account's limit is the largest `storage_bytes` among its rows whose `paid_until` or
-  `grace_until` is in the future, and the Free plan's 1 GB otherwise (never less). Nothing
-  is ever deleted when a plan ends: uploads stop until the account is under its limit again.
+  `grace_until` is in the future, and the Free plan's 1 GB otherwise (never less). When a
+  plan ends, uploads stop until the account is under its limit again; what happens after
+  three months is under [After a plan ends](#after-a-plan-ends).
 - `reserveStorage` (`apps/api/src/account-counts.ts`) reads the limit from `billing`, then
   adds an upload's bytes to the account's counters only if the total stays within it, in one
   call that runs whole, so parallel uploads can't go over
@@ -132,8 +133,10 @@ new subscription that replaces the current one (`billing_subscriptions.replaces`
   captured at the right amount, the old plan stays as it is and keeps renewing.
 - **Undo** (`scheduled/cancel`) cancels a plan set up for later. The current plan then ends
   when its paid time does, and can be kept again from Plans.
-- Over the limit after a switch or cancel: nothing is deleted, and uploads pause until the
-  account is under the new plan's limit (the server's limit check). Plans says so before it.
+- Over the limit after a switch to a smaller plan: nothing is deleted, and uploads pause
+  until the account is under the new plan's limit (the server's limit check). Plans says so
+  before it. Over Free's limit after cancelling: the same, then
+  [After a plan ends](#after-a-plan-ends). The cancel dialog says so.
 
 ### Payment history and invoice numbers
 
@@ -220,11 +223,49 @@ nothing. `deploy.yml` deploys it after the backup Worker.
 Domains & Routes and add the custom domain `pay.arcafold.com`. This can only be done after the
 first deploy has created the Worker.
 
+## Emails and the hourly check
+
+The main Worker runs `runBillingSweep` (`apps/api/src/billing-sweep.ts`) every hour from its
+cron trigger (`wrangler.jsonc`). Each email goes once: `billing_notices` (migration 0034)
+records a key per account (`receipt:<payment>`, `failed:<source>:<paid until>`, and so on),
+and a send that fails lets its key go so the next hour tries again. Emails go to the account's
+address only, never mention a space, and carry no links but plain addresses of Plans and
+Payments (`apps/api/src/billing-mail.ts`). Dates are in India time.
+
+| Email                    | When                                                                                                      |
+| ------------------------ | --------------------------------------------------------------------------------------------------------- |
+| Payment received         | Each paid payment with an invoice number, within 3 days of it. Says what it was for and its invoice.      |
+| We couldn't renew        | The plan that sets the limit goes into grace. Says until when it keeps working.                           |
+| Your plan ends on …      | A plan that won't renew ends within 7 days, nothing is set up to follow it, and the account is over 1 GB. |
+| Your plan has ended      | The last plan (and grace) ended 2 hours to 14 days ago, no subscription is live, and it's over 1 GB.      |
+| N months/days until …    | 60, 30 and 7 days before the newest uploads go. After a gap, only the latest one due is sent.             |
+| We deleted your newest … | After the hourly check deleted the newest uploads of an account whose three months were up.               |
+
+Without email set up (staging), the check still keeps the over-limit clock, and sends nothing.
+
+### After a plan ends
+
+Decided 2026-12-01. When an account's last paid plan has ended and it stores more than Free's
+1 GB (its counters' total plus any total not yet moved out of D1):
+
+- `billing_over_limit` gets a row with `since`, the end of the plan's paid time or grace.
+  Uploads are refused meanwhile by the usual limit check; everything stays, and can be
+  viewed, downloaded and deleted.
+- `BillingStatus.overLimit` carries `since` and `deleteFrom` (`since` + 90 days,
+  `OVER_LIMIT_MS`). Settings and Plans say uploads are paused and give the date.
+- The row goes, and the clock stops, at the first hourly check that finds the account within
+  its limit again: by deleting enough, or by paying for a plan. A later plan that ends over
+  the limit starts a new clock.
+- From `deleteFrom`, the hourly check deletes the newest uploads until the account is back
+  within its limit, at most once a day (`apps/api/src/over-limit-delete.ts`). Only photos
+  the account uploaded into spaces it owns, as their sealed [owner
+  links](security.md#owner-links) say: never anyone else's photos, never what it added to
+  a library shared with it, and never photos uploaded before owner links (they have none).
+  Their storage goes back to the account at once, and it gets an email saying how many went
+  and whether uploads work again. Whatever is left over keeps uploads paused.
+
 ## Still to come
 
 Yearly Max as a one-time payment, a public Plans page for people who aren't signed in, the
-phone apps' plan display, billing emails, and the Terms and Privacy wording for payments.
-With the billing emails comes the over-limit rule decided on 2026-12-01: an account still over
-Free's limit 3 months after its paid plan ends gets warnings, then its newest uploads are
-deleted until it is under the limit. Until that ships, the app keeps saying nothing is
-deleted. Refund and dispute rules aren't decided yet.
+phone apps' plan display, and the Privacy wording for payments. Refund and dispute
+rules aren't decided yet.

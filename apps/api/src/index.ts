@@ -1,5 +1,6 @@
 import { app } from './app';
 import { serveAppShell } from './app-shell';
+import { runBillingSweep } from './billing-sweep';
 import type { Env } from './env';
 import { plainHttpOutsideDev } from './https';
 
@@ -21,5 +22,9 @@ export default {
       return Response.redirect(url.toString(), 308);
     }
     return serveAppShell(request, env.ASSETS);
+  },
+  /** The hourly cron trigger (wrangler.jsonc): billing emails and the over-limit clock. */
+  scheduled(_controller, env, ctx) {
+    ctx.waitUntil(runBillingSweep(env, Date.now()));
   },
 } satisfies ExportedHandler<WorkerEnv>;

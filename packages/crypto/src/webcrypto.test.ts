@@ -11,9 +11,12 @@ import {
   newEmailCode,
   newRandomName,
   newSessionToken,
+  openOwnerLink,
   openRefundKey,
+  ownerLinkKey,
   randomBytes,
   refundTagger,
+  sealOwnerLink,
   sealRefundKey,
   sessionTokenHash,
   sha256,
@@ -265,5 +268,49 @@ describe('sealRefundKey', () => {
     await expect(sealRefundKey(token, randomBytes(15))).rejects.toThrow();
     const sealed = await sealRefundKey(token, refundKey);
     await expect(openRefundKey(randomBytes(15), sealed)).rejects.toThrow();
+  });
+});
+
+describe('owner links', () => {
+  const secret = () => toBase64Url(randomBytes(32));
+
+  it('opens what it sealed, for the same context only', async () => {
+    const key = await ownerLinkKey(secret());
+    if (!key) throw new Error('no key');
+    const sealed = await sealOwnerLink(key, 'space:abc', 'acct_1');
+    expect(sealed.startsWith('v1.')).toBe(true);
+    expect(sealed).not.toContain('acct_1');
+    expect(await openOwnerLink(key, 'space:abc', sealed)).toBe('acct_1');
+    expect(await openOwnerLink(key, 'space:abd', sealed)).toBeNull();
+  });
+
+  it('seals the same account differently each time', async () => {
+    const key = await ownerLinkKey(secret());
+    if (!key) throw new Error('no key');
+    const a = await sealOwnerLink(key, 'space:abc', 'acct_1');
+    const b = await sealOwnerLink(key, 'space:abc', 'acct_1');
+    expect(a).not.toBe(b);
+  });
+
+  it('refuses another key, a changed or cut seal, and anything else', async () => {
+    const key = await ownerLinkKey(secret());
+    const other = await ownerLinkKey(secret());
+    if (!key || !other) throw new Error('no key');
+    const sealed = await sealOwnerLink(key, 'photo:s:p', '{"a":"acct_1"}');
+    expect(await openOwnerLink(other, 'photo:s:p', sealed)).toBeNull();
+    const bytes = fromBase64Url(sealed.slice(3));
+    if (!bytes) throw new Error('not base64url');
+    bytes[bytes.length - 1] = (bytes[bytes.length - 1] ?? 0) ^ 1;
+    expect(await openOwnerLink(key, 'photo:s:p', `v1.${toBase64Url(bytes)}`)).toBeNull();
+    expect(await openOwnerLink(key, 'photo:s:p', sealed.slice(0, 20))).toBeNull();
+    expect(await openOwnerLink(key, 'photo:s:p', sealed.replace('v1.', 'v2.'))).toBeNull();
+    expect(await openOwnerLink(key, 'photo:s:p', 'not a seal')).toBeNull();
+  });
+
+  it('needs a key of exactly 32 bytes', async () => {
+    expect(await ownerLinkKey(undefined)).toBeNull();
+    expect(await ownerLinkKey('')).toBeNull();
+    expect(await ownerLinkKey(toBase64Url(randomBytes(16)))).toBeNull();
+    expect(await ownerLinkKey('not base64url!')).toBeNull();
   });
 });

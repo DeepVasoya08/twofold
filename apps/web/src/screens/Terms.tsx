@@ -68,6 +68,15 @@ export function Terms() {
         its library and private space. We may change limits in the future, and will tell you before
         a change affects photos you’ve already stored.
       </p>
+      <p>
+        A paid plan raises that limit for as long as it’s paid for. If a plan ends while your
+        account stores more than the Free plan allows, nothing new can be uploaded, and everything
+        already stored stays, so you can view, download and delete it. If the account is still over
+        the Free limit three months after the plan ends, your newest uploads are deleted until it’s
+        under. We email you when the plan ends, and again two months, one month and a week before
+        anything is deleted. Choosing a plan again, or deleting enough to get under the limit, stops
+        this.
+      </p>
 
       <h2>Your content</h2>
       <p>

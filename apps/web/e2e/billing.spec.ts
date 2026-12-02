@@ -5,6 +5,7 @@ import type {
   BillingPayment,
   BillingStatus,
   ConfirmResponse,
+  OverLimit,
   PaidPlanId,
   PlanChange,
 } from '@arcafold/types';
@@ -30,11 +31,18 @@ class FakeBilling {
   subscribes: unknown[] = [];
   readonly paidUntil = Date.now() + 30 * DAY;
   paymentList: BillingPayment[] = [];
+  overLimit: OverLimit | null = null;
   /** Settles when the subscribe answer may go out, so the waiting tab can be looked at. */
   holdSubscribe: Promise<unknown> = Promise.resolve();
 
   status(): BillingStatus {
-    const base = { graceUntil: null, paymentFailed: false, available: true, scheduled: null };
+    const base = {
+      graceUntil: null,
+      paymentFailed: false,
+      available: true,
+      scheduled: null,
+      overLimit: this.overLimit,
+    };
     if (!this.plan) {
       return {
         ...base,
@@ -243,6 +251,22 @@ test('a plan is upgraded for the difference, cancelled, and kept from Plans', as
   await page.getByRole('button', { name: 'Invoice ARC-2026-00001' }).click();
   await expect(page.getByRole('article', { name: 'Invoice details' })).toContainText(
     'upgrade for the rest of the billing period',
+  );
+});
+
+test('an account over Free after its plan ended sees when its newest uploads go', async ({
+  page,
+}) => {
+  const billing = new FakeBilling();
+  const deleteFrom = Date.UTC(2027, 2, 2, 6);
+  billing.overLimit = { since: deleteFrom - 90 * DAY, deleteFrom };
+  await billing.install(page);
+  await signUp(page);
+  await goTo(page, 'Settings');
+  await expect(page.getByText(/uploads are paused/)).toBeVisible();
+  await page.getByRole('button', { name: 'Get more storage' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'more than Free’s 1 GB' })).toContainText(
+    'before 2 March 2027, or your newest uploads will be deleted',
   );
 });
 

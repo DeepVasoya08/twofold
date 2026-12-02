@@ -27,6 +27,7 @@ const status = (changes: Partial<BillingStatus>): BillingStatus => ({
   available: true,
   scheduled: null,
   hasPayments: true,
+  overLimit: null,
   ...changes,
 });
 
@@ -47,12 +48,12 @@ describe('prices', () => {
 });
 
 describe('planStatusLine', () => {
-  it('says when a plan renews or ends, and that ending deletes nothing', () => {
+  it('says when a plan renews or ends', () => {
     expect(planStatusLine(status({}))).toBe(
       '50 GB for everything your account stores. Renews on 1 January 2027.',
     );
     expect(planStatusLine(status({ renews: false }))).toContain('Ends on 1 January 2027');
-    expect(planStatusLine(status({ renews: false }))).toContain('Nothing is deleted');
+    expect(planStatusLine(status({ renews: false }))).not.toContain('Nothing is deleted');
   });
 
   it('explains a failed payment with the grace date', () => {
@@ -67,6 +68,20 @@ describe('planStatusLine', () => {
     expect(
       planStatusLine(status({ plan: 'free', period: null, paidUntil: null, renews: false })),
     ).toBe('1 GB for everything your account stores.');
+  });
+
+  it('gives the date the newest uploads go, for an account over Free after its plan ended', () => {
+    const line = planStatusLine(
+      status({
+        plan: 'free',
+        period: null,
+        paidUntil: null,
+        renews: false,
+        overLimit: { since: JAN_1 - 90 * 86_400_000, deleteFrom: JAN_1 },
+      }),
+    );
+    expect(line).toContain('uploads are paused');
+    expect(line).toContain('before 1 January 2027, or your newest uploads will be deleted');
   });
 });
 

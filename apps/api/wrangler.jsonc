@@ -52,6 +52,8 @@
     "bindings": [{ "name": "COUNTERS", "class_name": "AccountCounters" }],
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["AccountCounters"] }],
+  // Hourly: billing emails and the over-limit clock (src/billing-sweep.ts, docs/billing.md).
+  "triggers": { "crons": ["41 * * * *"] },
   "env": {
     // A separate copy for restore drills and trying changes before production
     // (docs/staging.md). It shares nothing with production: its own Worker, database and
