@@ -548,14 +548,15 @@ export interface AlbumList {
 }
 
 /**
- * A space's profile photo: the image encrypted under its own file key, and that key in an
- * owner-only sealed record. Each space has its own, so one never hints at the other.
+ * A space's profile picture: a photo encrypted under its own file key, with that key in an
+ * owner-only sealed record, or a built-in avatar whose id alone is in that record. Each space
+ * has its own, so one never hints at the other.
  */
 export interface StoredProfilePhoto {
   id: string;
   meta: string;
-  /** The encrypted image, base64url. */
-  image: string;
+  /** The encrypted image, base64url; null for a built-in avatar, whose id is in `meta`. */
+  image: string | null;
 }
 
 export interface ProfilePhotoResponse {

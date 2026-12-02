@@ -1,0 +1,118 @@
+.avatar-chooser {
+  display: grid;
+  gap: 16px;
+}
+
+/* The chosen avatar, large, in a soft arch like the app's own album covers. */
+.avatar-chooser__stage {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 20px 16px 14px;
+  border-radius: var(--arch);
+  background: var(--surface-2);
+}
+
+.avatar-chooser__preview {
+  display: block;
+  width: 88px;
+  height: 88px;
+  border-radius: 999px;
+  box-shadow:
+    0 0 0 4px var(--surface),
+    var(--shadow);
+  animation: avatar-settle 220ms var(--ease);
+}
+
+.avatar-chooser__hint {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+/* Six to a row, on a phone too: 36 tiles in six even rows. */
+.avatar-chooser__grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px;
+  justify-items: center;
+}
+
+.avatar-chooser__tile {
+  display: block;
+  width: 100%;
+  max-width: 48px;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  /* A hairline, so the ink tile stays visible on the dark theme's surface. */
+  box-shadow: 0 0 0 1px var(--border);
+  cursor: pointer;
+  /* Each tile arrives a beat after the one before, when shown or shuffled. */
+  animation: avatar-deal 260ms var(--ease) backwards;
+  animation-delay: calc(min(var(--i, 0), 24) * 12ms);
+  transition:
+    transform 140ms var(--ease),
+    box-shadow 140ms var(--ease);
+}
+
+.avatar-chooser__tile:hover {
+  transform: scale(1.08);
+}
+
+.avatar-chooser__tile:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+}
+
+.avatar-chooser__tile[aria-checked='true'] {
+  transform: scale(1.08);
+  box-shadow:
+    0 0 0 3px var(--surface),
+    0 0 0 5px var(--accent);
+}
+
+.avatar-chooser__actions {
+  align-items: center;
+}
+
+.avatar-chooser__shuffle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: auto;
+}
+
+@media (max-width: 560px) {
+  .avatar-chooser__actions {
+    flex-wrap: wrap;
+  }
+
+  .avatar-chooser__shuffle {
+    flex-basis: 100%;
+    justify-content: center;
+  }
+}
+
+@keyframes avatar-deal {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+
+@keyframes avatar-settle {
+  from {
+    transform: scale(0.9);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .avatar-chooser__preview,
+  .avatar-chooser__tile {
+    animation: none;
+    transition: none;
+  }
+}

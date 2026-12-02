@@ -2,10 +2,13 @@ import { createContext } from 'react';
 import type { ReactNode } from 'react';
 import { Pressable, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { findAvatar } from '@arcafold/core/avatars';
+
 import { MemoryImage } from '../../modules/memory-image';
 import { useAccount } from '../session/account';
 import { useProfile } from '../session/profile';
 import { fonts } from '../theme';
+import { AvatarArt } from '../ui/avatar-art';
 import { LogoMark } from '../ui/brand';
 import { Icon } from '../ui/icons';
 import type { IconName } from '../ui/icons';
@@ -52,6 +55,7 @@ export function AppHeader({
   const { lock } = useAccount();
   const profile = useProfile();
   const palette = usePalette();
+  const headerAvatar = profile.imageId ? null : findAvatar(profile.avatarId);
   return (
     <View>
       <View style={[styles.header, { paddingTop: (StatusBar.currentHeight ?? 24) + 12 }]}>
@@ -100,6 +104,8 @@ export function AppHeader({
               maxSide={128}
               style={StyleSheet.absoluteFill}
             />
+          ) : headerAvatar ? (
+            <AvatarArt avatar={headerAvatar} size={32} />
           ) : (
             <Text style={[styles.avatarText, { color: palette.text }]}>{initial}</Text>
           )}

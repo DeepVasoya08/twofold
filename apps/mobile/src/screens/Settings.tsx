@@ -478,6 +478,7 @@ export function Settings({
             >
               <Avatar
                 imageId={profile.imageId}
+                avatarId={profile.avatarId}
                 name={name}
                 size={52}
                 background={hero.avatar}

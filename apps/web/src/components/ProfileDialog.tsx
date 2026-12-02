@@ -6,6 +6,7 @@ import { useProfile } from '../app/profile';
 import { useToast } from '../app/toast';
 import { useVault } from '../app/vault';
 import { PHOTO_TYPES } from '@arcafold/core/photo-types';
+import { AvatarChooser } from './AvatarChooser';
 import { Avatar } from './Brand';
 import { Dialog } from './Dialog';
 import { TextField } from './Field';
@@ -15,20 +16,40 @@ import { errorMessage } from '@arcafold/core/errors';
 /** Matches the server's limit on names. */
 export const MAX_NAME_LENGTH = 60;
 
-/** The photo as it will be saved: unchanged, a newly chosen file, or none. */
-type PhotoChoice = { kind: 'keep' } | { kind: 'new'; file: File; url: string } | { kind: 'remove' };
+/**
+ * The picture as it will be saved: unchanged, a newly chosen file, a built-in avatar, or
+ * none.
+ */
+type PhotoChoice =
+  | { kind: 'keep' }
+  | { kind: 'new'; file: File; url: string }
+  | { kind: 'avatar'; id: string }
+  | { kind: 'remove' };
 
-/** Edits the account's name and the open space's profile photo. */
+/** Edits the account's name and the open space's profile picture. */
 export function ProfileDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const [choosing, setChoosing] = useState(false);
+  const close = () => {
+    setChoosing(false);
+    onClose();
+  };
   return (
-    <Dialog open={open} onClose={onClose} title="Edit profile">
+    <Dialog open={open} onClose={close} title={choosing ? 'Choose an avatar' : 'Edit profile'}>
       {/* Mounted per opening, so each one starts from what's saved. */}
-      {open && <ProfileForm onClose={onClose} />}
+      {open && <ProfileForm onClose={close} choosing={choosing} setChoosing={setChoosing} />}
     </Dialog>
   );
 }
 
-function ProfileForm({ onClose }: { onClose: () => void }) {
+function ProfileForm({
+  onClose,
+  choosing,
+  setChoosing,
+}: {
+  onClose: () => void;
+  choosing: boolean;
+  setChoosing: (choosing: boolean) => void;
+}) {
   const me = useMe();
   const account = useAccount();
   const profile = useProfile();
@@ -50,7 +71,9 @@ function ProfileForm({ onClose }: { onClose: () => void }) {
   }, [choice]);
 
   const preview =
-    choice.kind === 'new' ? choice.url : choice.kind === 'remove' ? null : profile.photo;
+    choice.kind === 'new' ? choice.url : choice.kind === 'keep' ? profile.photo : null;
+  const avatar =
+    choice.kind === 'avatar' ? choice.id : choice.kind === 'keep' ? profile.avatar : null;
 
   const onSubmit = (event: SubmitEvent) => {
     event.preventDefault();
@@ -68,6 +91,7 @@ function ProfileForm({ onClose }: { onClose: () => void }) {
     const save = async () => {
       if (trimmed !== me.name) await account.changeName(trimmed);
       if (choice.kind === 'new') await profile.setPhoto(choice.file);
+      if (choice.kind === 'avatar') await profile.setAvatar(choice.id);
       if (choice.kind === 'remove') await profile.setPhoto(null);
     };
     void save()
@@ -85,10 +109,30 @@ function ProfileForm({ onClose }: { onClose: () => void }) {
       });
   };
 
+  if (choosing) {
+    return (
+      <AvatarChooser
+        initial={avatar}
+        onCancel={() => {
+          setChoosing(false);
+        }}
+        onChoose={(id) => {
+          setChoice({ kind: 'avatar', id });
+          setChoosing(false);
+        }}
+      />
+    );
+  }
+
   return (
     <form className="form" onSubmit={onSubmit} noValidate>
       <div className="profile-editor">
-        <Avatar person={{ ...me, name: name.trim() || me.name }} size="lg" src={preview} />
+        <Avatar
+          person={{ ...me, name: name.trim() || me.name }}
+          size="lg"
+          src={preview}
+          avatar={avatar}
+        />
         <div className="profile-editor__actions">
           <button
             type="button"
@@ -97,7 +141,16 @@ function ProfileForm({ onClose }: { onClose: () => void }) {
           >
             {preview ? 'Change photo' : 'Add photo'}
           </button>
-          {preview && (
+          <button
+            type="button"
+            className="btn btn--secondary btn--sm"
+            onClick={() => {
+              setChoosing(true);
+            }}
+          >
+            {avatar ? 'Change avatar' : 'Choose avatar'}
+          </button>
+          {(preview ?? avatar) && (
             <button
               type="button"
               className="btn btn--ghost btn--sm"
@@ -105,7 +158,7 @@ function ProfileForm({ onClose }: { onClose: () => void }) {
                 setChoice({ kind: 'remove' });
               }}
             >
-              Remove photo
+              {preview ? 'Remove photo' : 'Remove avatar'}
             </button>
           )}
         </div>
@@ -125,8 +178,8 @@ function ProfileForm({ onClose }: { onClose: () => void }) {
       </div>
       <p className="profile-editor__note">
         {space === 'private'
-          ? 'Your photo is encrypted on this device. Only this private space shows it.'
-          : 'Your photo is encrypted on this device, like your other photos.'}
+          ? 'Your photo or avatar is encrypted on this device. Only this private space shows it.'
+          : 'Your photo or avatar is encrypted on this device, like your other photos.'}
       </p>
       <TextField
         label="Name"

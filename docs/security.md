@@ -508,7 +508,12 @@ name, parent?, deletedAt? }`: it has a `name` rather than an album's `title`, so
   record, so members of a shared space can't read or replace it (the routes refuse share
   tokens too). The main library and the private space each have their own photo, so one
   never shows the other exists. It counts against the storage quota like any upload (at
-  most 128 KiB of ciphertext), and wiping the space removes it. The account's **name** is
+  most 128 KiB of ciphertext), and wiping the space removes it. Instead of a photo, a space
+  can use one of the **built-in avatars** (`@arcafold/core/avatars`, drawn on the device, no
+  image files): only the avatar's id is stored, sealed in the same owner-only `profile` record
+  with no image (`image` is null and costs no storage), so the server can't tell which one was
+  chosen. The server checks the record's shape and ownership; the app checks the id against
+  its own list on save and on load, and shows initials for one it doesn't know. The account's **name** is
   not secret: sign-up sends it in plaintext, and `PUT /api/account/name` changes it with the
   session alone.
 - **Storage used.** Both spaces show the account's total (`GET /api/account/storage`, from

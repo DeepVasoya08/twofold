@@ -380,7 +380,13 @@ to save the search again.
 - Settings → You → Edit changes the name (shared by both spaces) and the profile photo
   (one per space, so the private space starts with initials). The photo is cropped to a
   square on the device and encrypted before upload (`app/profile.tsx`,
-  `app/profile-photo.ts`, `components/ProfileDialog.tsx`).
+  `app/profile-photo.ts`, `components/ProfileDialog.tsx`). Choose avatar opens the avatar
+  chooser (`components/AvatarChooser.tsx`): 36 built-in avatars (12 motifs in the Arch
+  colours, `@arcafold/core/avatars`) drawn as tiny inline SVGs (`components/AvatarArt.tsx`),
+  six to a row, with the chosen one large in an arch. It's a radio group (arrow keys, Home,
+  End); Shuffle deals them in a new order and picks one. Tiles arrive with a short staggered
+  scale-in (transform and opacity only, off under reduced motion). An avatar replaces the
+  photo and the other way round; nothing is saved until Save.
 - Storage used shows in Settings → Storage and at the bottom of the sidebar as "19.1 MB of
   1 GB used": the account's total across both spaces, the same in either one, against the
   account's limit from its plan, as the server reports it (1 GB until it answers;
