@@ -9,6 +9,8 @@ import { onVisibleAgain } from '../lib/when-visible';
 export interface Billing {
   /** Null until loaded, or if it couldn't be. */
   status: BillingStatus | null;
+  /** Whether asking for the status failed, so it may never come. */
+  failed: boolean;
   payments: BillingPayment[] | null;
   reload: () => void;
   /** Shows a status the server just answered with, without asking again. */
@@ -19,6 +21,7 @@ const BillingContext = createContext<Billing | null>(null);
 
 const nothing: Billing = {
   status: null,
+  failed: false,
   payments: null,
   reload: () => undefined,
   setStatus: () => undefined,
@@ -38,6 +41,7 @@ export function BillingProvider({
   remote: boolean;
 }) {
   const [status, setStatus] = useState<BillingStatus | null>(null);
+  const [failed, setFailed] = useState(false);
   const [payments, setPayments] = useState<BillingPayment[] | null>(null);
   const [version, setVersion] = useState(0);
   useEffect(() => {
@@ -45,9 +49,13 @@ export function BillingProvider({
     let cancelled = false;
     billingApi.status().then(
       (next) => {
-        if (!cancelled) setStatus(next);
+        if (cancelled) return;
+        setStatus(next);
+        setFailed(false);
       },
-      () => undefined,
+      () => {
+        if (!cancelled) setFailed(true);
+      },
     );
     billingApi.payments().then(
       (next) => {
@@ -72,8 +80,8 @@ export function BillingProvider({
     [reload],
   );
   const value = useMemo(
-    () => ({ status, payments, reload, setStatus: show }),
-    [status, payments, reload, show],
+    () => ({ status, failed, payments, reload, setStatus: show }),
+    [status, failed, payments, reload, show],
   );
   return <BillingContext value={value}>{children}</BillingContext>;
 }

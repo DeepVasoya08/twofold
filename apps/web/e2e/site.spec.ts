@@ -49,17 +49,29 @@ test.describe('without JavaScript, as a crawler sees it', () => {
     await page.goto('/');
     const pricing = page.locator('#pricing');
     await expect(
-      pricing.getByRole('heading', { level: 2, name: 'Every feature on every plan.' }),
+      pricing.getByRole('heading', { level: 2, name: 'Keep every photo. Privately.' }),
     ).toBeVisible();
-    await expect(pricing.getByRole('listitem')).toHaveCount(4);
-    await expect(pricing.getByRole('listitem').filter({ hasText: 'Plus' })).toContainText(
-      '₹119 a month',
+    const cards = pricing.locator('.price-card');
+    await expect(cards).toHaveCount(4);
+    const plus = cards.filter({ hasText: 'Plus' });
+    // Yearly first, spread over its months, with Plus recommended and in photos too.
+    await expect(plus).toContainText('Recommended');
+    await expect(plus).toContainText('About 12,000 photos');
+    await expect(plus).toContainText('₹109 /month');
+    await expect(plus).toContainText('₹1,309 billed yearly');
+    await expect(cards.filter({ hasText: 'Max' })).toContainText('Monthly only, for now.');
+    // Each plan's button goes to sign-up with that plan picked.
+    await expect(plus.getByRole('link', { name: 'Get Plus' })).toHaveAttribute(
+      'href',
+      '/signup?plan=plus&period=yearly',
     );
-    await expect(pricing.getByRole('listitem').filter({ hasText: 'Plus' })).toContainText(
-      '₹1,309 a year',
+    await expect(cards.filter({ hasText: 'Max' }).getByRole('link')).toHaveAttribute(
+      'href',
+      '/signup?plan=max&period=monthly',
     );
-    await expect(pricing.getByRole('listitem').filter({ hasText: 'Max' })).toContainText(
-      'Monthly only, for now.',
+    await expect(cards.filter({ hasText: 'Free' }).getByRole('link')).toHaveAttribute(
+      'href',
+      '/signup',
     );
   });
 
@@ -134,6 +146,20 @@ test('the landing page links to the legal pages and sign-up', async ({ page }) =
   await expect(page).toHaveURL('/');
   await page.getByRole('link', { name: 'Get started' }).first().click();
   await expect(page).toHaveURL('/signup');
+});
+
+test('the landing page’s plans switch to monthly prices', async ({ page }) => {
+  await page.goto('/');
+  const pricing = page.locator('#pricing');
+  const plus = pricing.locator('.price-card').filter({ hasText: 'Plus' });
+  await expect(plus).toContainText('₹109 /month');
+  await pricing.getByRole('radio', { name: 'Monthly' }).click();
+  await expect(plus).toContainText('₹119 /month');
+  await expect(plus).toContainText('Less than ₹4 a day');
+  await expect(plus.getByRole('link', { name: 'Get Plus' })).toHaveAttribute(
+    'href',
+    '/signup?plan=plus&period=monthly',
+  );
 });
 
 test('the FAQ opens', async ({ page }) => {

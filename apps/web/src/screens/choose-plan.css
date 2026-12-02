@@ -1,0 +1,42 @@
+/* The plan step after sign-up (screens/ChoosePlan.tsx). */
+
+.choose-plan {
+  display: grid;
+  gap: 16px;
+}
+
+.choose-plan .period-toggle {
+  justify-self: start;
+}
+
+.choose-plan__continue {
+  width: 100%;
+}
+
+.choose-plan__free {
+  justify-self: center;
+  padding: 6px 10px;
+  border: 0;
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 14px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.choose-plan__free:hover {
+  color: var(--text);
+}
+
+.choose-plan__loading {
+  padding: 48px 16px;
+}
+
+.choose-plan__fine,
+.choose-plan__loading {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 13px;
+  text-align: center;
+}

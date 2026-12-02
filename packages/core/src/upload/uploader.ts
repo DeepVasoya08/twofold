@@ -1,3 +1,4 @@
+import { ApiError } from '../api';
 import { errorMessage } from '../errors';
 import { isVideoFile } from '../file-types';
 import type { Photo } from '../library/model';
@@ -19,6 +20,9 @@ import type { InFlight } from './queue';
  * background, where timers pause.
  */
 
+/** The status the server answers an upload with when the account's storage is full. */
+const STORAGE_FULL = 413;
+
 /** Why a video is turned away. */
 export const VIDEO_REFUSED = 'Videos can’t be added yet.';
 
@@ -34,6 +38,8 @@ export interface UploadItem {
   file?: boolean;
   status: UploadStatus;
   error?: string;
+  /** Failed because the account's storage is full; `retryFull` tries it again. */
+  full?: boolean;
 }
 
 export interface UploaderState {
@@ -82,6 +88,8 @@ export class Uploader<Source extends UploadSource = UploadSource> {
   private state: UploaderState = { items: [], dialogOpen: false };
   private readonly listeners = new Set<() => void>();
   private queue: Job<Source>[] = [];
+  /** Photos the server turned away for lack of storage, kept to try again. */
+  private refused: Job<Source>[] = [];
   private inFlight: InFlight = { count: 0, bytes: 0 };
   /** Photos stored since the queue last ran dry, shown together at the end. */
   private stored: Photo[] = [];
@@ -147,14 +155,36 @@ export class Uploader<Source extends UploadSource = UploadSource> {
     this.settle();
   };
 
+  /**
+   * Tries again every photo turned away because storage was full, as after buying more. The
+   * server decides again whether there's room.
+   */
+  retryFull = (): void => {
+    const jobs = this.refused.filter((job) => this.listed(job.id));
+    this.refused = [];
+    if (jobs.length === 0) return;
+    const ids = new Set(jobs.map((job) => job.id));
+    this.queue.push(...jobs);
+    this.set({
+      items: this.state.items.map((item) =>
+        ids.has(item.id)
+          ? { id: item.id, name: item.name, url: item.url, status: 'waiting' }
+          : item,
+      ),
+    });
+    this.pump();
+  };
+
   /** Stops what hasn't started and forgets the list, as when the vault locks. */
   dispose(): void {
     this.queue = [];
+    this.refused = [];
     this.stored = [];
     this.clear();
   }
 
   private clear(): void {
+    this.refused = [];
     for (const url of this.previews) this.deps.preview.revoke(url);
     this.previews.clear();
     this.set({ items: [] });
@@ -177,7 +207,8 @@ export class Uploader<Source extends UploadSource = UploadSource> {
     });
   }
 
-  private async uploadOne({ id, file, albumId }: Job<Source>): Promise<void> {
+  private async uploadOne(job: Job<Source>): Promise<void> {
+    const { id, file, albumId } = job;
     const { prepare, upload, preview } = this.deps;
     try {
       this.update(id, { status: 'encrypting' });
@@ -198,7 +229,9 @@ export class Uploader<Source extends UploadSource = UploadSource> {
       // Locking while it uploaded dropped the list; the photo shows on the next unlock.
       if (this.listed(id)) this.stored.push(stored);
     } catch (error) {
-      this.update(id, { status: 'failed', error: errorMessage(error) });
+      const full = error instanceof ApiError && error.status === STORAGE_FULL;
+      if (full && this.listed(id)) this.refused.push(job);
+      this.update(id, { status: 'failed', error: errorMessage(error), ...(full && { full }) });
     }
   }
 

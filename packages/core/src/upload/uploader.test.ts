@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { ApiError } from '../api';
 import { Uploader, VIDEO_REFUSED } from './uploader';
 import type { UploaderDeps } from './uploader';
 import type { Photo } from '../library/model';
@@ -135,6 +136,58 @@ describe('Uploader', () => {
     uploader.openDialog();
     uploader.closeDialog();
     expect(statuses()).toEqual([]);
+  });
+
+  it('marks photos turned away for lack of storage, and tries just those again', async () => {
+    let full = true;
+    const pending: { name: string; finish: () => void; fail: () => void }[] = [];
+    const upload = vi.fn<UploaderDeps['upload']>((newPhoto, albumId, onStage) => {
+      if (full && newPhoto.takenAt !== 'b') {
+        return Promise.reject(new ApiError(413, 'Your storage is full.'));
+      }
+      return new Promise((resolve, reject) => {
+        onStage('uploading');
+        pending.push({
+          name: newPhoto.takenAt,
+          finish: () => {
+            resolve(stored(newPhoto.takenAt));
+          },
+          fail: () => {
+            reject(new Error(albumId ?? 'offline'));
+          },
+        });
+      });
+    });
+    const { uploader, onStored, statuses } = setup({ upload });
+    uploader.openDialog();
+    uploader.add([photo('a'), photo('b'), photo('c')], 'album');
+    await settle();
+    pending[0]?.fail();
+    await settle();
+    expect(statuses()).toEqual(['failed', 'failed', 'failed']);
+    expect(uploader.getState().items.map((item) => item.full ?? false)).toEqual([
+      true,
+      false,
+      true,
+    ]);
+
+    // More storage bought: only the two turned away go again, to the same album.
+    full = false;
+    uploader.retryFull();
+    expect(statuses()).toEqual(['encrypting', 'failed', 'encrypting']);
+    await settle();
+    expect(upload).toHaveBeenLastCalledWith(
+      expect.objectContaining({ takenAt: 'c' }),
+      'album',
+      expect.any(Function),
+    );
+    for (const job of pending.slice(1)) job.finish();
+    await settle();
+    expect(statuses()).toEqual(['done', 'failed', 'done']);
+    expect(onStored).toHaveBeenLastCalledWith([stored('a'), stored('c')]);
+    // Nothing is left to try again.
+    uploader.retryFull();
+    expect(statuses()).toEqual(['done', 'failed', 'done']);
   });
 
   it('cancels only the photos that have not started', async () => {

@@ -9,6 +9,7 @@ import { useSubmit } from '../app/use-submit';
 import { AuthLayout } from '../components/AuthLayout';
 import { FormAlert } from '../components/FormAlert';
 import { Icon } from '../components/Icon';
+import { parsePlanChoice, withPlanChoice } from '../lib/billing';
 import { downloadFiles } from '../lib/download-files';
 import { RECOVERY_FILE_NAME, recoveryFile } from '../lib/recovery-file';
 
@@ -64,8 +65,11 @@ export function RecoveryKey() {
   const onContinue = () => {
     if (signingUp) {
       void run(completeSignUp).then((ok) => {
-        // Back to the invite link they followed, if they came from one.
-        if (ok) navigate(parseNext(search) ?? paths.gallery);
+        // Back to the invite link they followed, if they came from one. Otherwise on to
+        // picking how much storage, with any plan picked on the landing page already chosen.
+        if (ok) {
+          navigate(parseNext(search) ?? withPlanChoice(paths.choosePlan, parsePlanChoice(search)));
+        }
       });
       return;
     }

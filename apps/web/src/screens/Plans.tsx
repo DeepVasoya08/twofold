@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 
 import { billingApi } from '@arcafold/core/api';
 import { errorMessage } from '@arcafold/core/errors';
@@ -7,16 +7,17 @@ import { PAID_PLAN_IDS, PLAN_IDS, PLAN_PRICES_INR, isSubscribable } from '@arcaf
 import type { BillingStatus, PaidPlanId, PlanChange, PlanId, PlanPeriod } from '@arcafold/types';
 
 import { useBilling } from '../app/billing';
-import { openPayTab, payUrl } from '../app/checkout';
 import { Link } from '../app/router';
 import { paths } from '../app/routes';
 import { useStorageUsage } from '../app/storage';
 import { useToast } from '../app/toast';
+import { PayWaiting, useCheckout } from '../app/use-checkout';
 import { PageHeader } from '../components/AppShell';
 import { Dialog } from '../components/Dialog';
-import { Icon } from '../components/Icon';
+import { PeriodToggle, PriceCard } from '../components/PriceCard';
 import {
   PLAN_NAMES,
+  RECOMMENDED_PLAN,
   changeSummary,
   chooseLabel,
   formatDay,
@@ -28,38 +29,6 @@ import {
 } from '../lib/billing';
 
 import './plans.css';
-
-/** How often to ask whether a payment has gone through, while one is open in another tab. */
-export const CONFIRM_EVERY_MS = 4_000;
-/** How long to keep asking before leaving it to the "I’ve paid" button. */
-const CONFIRM_FOR_MS = 10 * 60 * 1000;
-
-interface Waiting {
-  subscriptionId: string;
-  plan: PaidPlanId;
-  kind: PlanChange['kind'];
-  /** When the plan starts, for a switch or keeping a plan. */
-  startsAt: number | null;
-  /** The payment page, for when the browser blocked the new tab. */
-  url: string;
-  blocked: boolean;
-  since: number;
-}
-
-/** What to say once Razorpay has the payment or mandate. */
-function doneMessage(waiting: Waiting): string {
-  const name = PLAN_NAMES[waiting.plan];
-  const on = waiting.startsAt === null ? '' : ` on ${formatDay(waiting.startsAt)}`;
-  switch (waiting.kind) {
-    case 'new':
-    case 'upgrade':
-      return `You’re on ${name} now`;
-    case 'switch':
-      return `${name} starts${on}`;
-    case 'resume':
-      return `${name} will renew${on}`;
-  }
-}
 
 /** Whether the account has a plan that is paid for now (in grace too). */
 function hasPlan(
@@ -78,87 +47,19 @@ export function Plans() {
   const toast = useToast();
   const used = useStorageUsage();
   const { status, setStatus } = billing;
-  const [period, setPeriod] = useState<PlanPeriod>(status?.period ?? 'monthly');
+  // Yearly first for someone choosing a first plan: it's the better price.
+  const [period, setPeriod] = useState<PlanPeriod>(status?.period ?? 'yearly');
   const [busy, setBusy] = useState<PaidPlanId | 'cancel' | 'undo' | null>(null);
-  const [waiting, setWaiting] = useState<Waiting | null>(null);
   const [offer, setOffer] = useState<PlanChange | null>(null);
   const [cancelling, setCancelling] = useState(false);
-  const confirming = useRef(false);
-
-  const confirm = useCallback(
-    (shown: Waiting, quiet: boolean) => {
-      if (confirming.current) return;
-      confirming.current = true;
-      billingApi
-        .confirm(shown.subscriptionId)
-        .then(
-          (next) => {
-            setStatus(next);
-            if (next.confirmed) {
-              setWaiting(null);
-              toast.show(doneMessage(shown));
-            } else if (!quiet) {
-              toast.show('Razorpay hasn’t confirmed the payment yet. Try again in a moment.');
-            }
-          },
-          (caught: unknown) => {
-            if (!quiet) toast.show(errorMessage(caught));
-          },
-        )
-        .finally(() => {
-          confirming.current = false;
-        });
-    },
-    [setStatus, toast],
-  );
-
-  // While a payment is open elsewhere, ask now and then, and whenever this tab comes back.
-  useEffect(() => {
-    if (!waiting) return;
-    const ask = () => {
-      if (Date.now() - waiting.since < CONFIRM_FOR_MS) confirm(waiting, true);
-    };
-    const timer = setInterval(ask, CONFIRM_EVERY_MS);
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') ask();
-    };
-    document.addEventListener('visibilitychange', onVisible);
-    return () => {
-      clearInterval(timer);
-      document.removeEventListener('visibilitychange', onVisible);
-    };
-  }, [waiting, confirm]);
+  const checkout = useCheckout();
+  const { waiting } = checkout;
 
   /** Opens Checkout for a plan. Runs inside a click, or the browser blocks the new tab. */
   const pay = (plan: PaidPlanId, chosenPeriod: PlanPeriod, change: PlanChange | null) => {
-    if (busy && busy !== plan) return;
-    const tab = openPayTab();
-    setBusy(plan);
+    if (busy) return;
     setOffer(null);
-    billingApi
-      .subscribe(plan, chosenPeriod)
-      .then(
-        ({ subscriptionId, keyId }) => {
-          const url = payUrl(subscriptionId, keyId);
-          if (tab) tab.location.href = url;
-          setWaiting({
-            subscriptionId,
-            plan,
-            kind: change?.kind ?? 'new',
-            startsAt: change?.startsAt ?? null,
-            url,
-            blocked: !tab,
-            since: Date.now(),
-          });
-        },
-        (caught: unknown) => {
-          tab?.close();
-          toast.show(errorMessage(caught));
-        },
-      )
-      .finally(() => {
-        setBusy(null);
-      });
+    checkout.pay(plan, chosenPeriod, change);
   };
 
   /**
@@ -235,7 +136,7 @@ export function Plans() {
   const canChoose = status?.available === true && !waiting;
 
   return (
-    <div className="page page--narrow plans">
+    <div className="page plans">
       <PageHeader
         title="Plans"
         subtitle="Every feature is on every plan, the private space included. Plans only change how much you can store."
@@ -326,63 +227,16 @@ export function Plans() {
         </div>
       )}
 
-      {waiting && (
-        <div className="plans__waiting" role="status">
-          <Icon name="info" size={20} />
-          <div className="plans__waiting-text">
-            <strong>Finish paying in the other tab</strong>
-            <span>
-              {waiting.blocked
-                ? 'Your browser blocked the new tab. Open the payment page, pay there, then come back here.'
-                : 'Pay in Razorpay’s window there. This page shows your new plan as soon as Razorpay confirms it.'}
-            </span>
-          </div>
-          <div className="plans__waiting-actions">
-            {waiting.blocked && (
-              <a
-                className="btn btn--primary btn--sm"
-                href={waiting.url}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Open payment page
-              </a>
-            )}
-            <button
-              type="button"
-              className="btn btn--secondary btn--sm"
-              onClick={() => {
-                confirm(waiting, false);
-              }}
-            >
-              I’ve paid
-            </button>
-          </div>
-        </div>
-      )}
+      <PayWaiting checkout={checkout} />
 
-      <div className="plans__period" role="radiogroup" aria-label="Billing period">
-        {(['monthly', 'yearly'] as const).map((value) => (
-          <button
-            key={value}
-            type="button"
-            role="radio"
-            aria-checked={period === value}
-            className={`plans__period-option${period === value ? ' is-active' : ''}`}
-            onClick={() => {
-              setPeriod(value);
-            }}
-          >
-            {value === 'monthly' ? 'Monthly' : 'Yearly · 1 month free'}
-          </button>
-        ))}
-      </div>
+      <PeriodToggle period={period} onChange={setPeriod} />
 
-      <ul className="plans__list">
+      <ul className="price-grid plans__list">
         {PLAN_IDS.map((plan) => {
           const paidPlan = PAID_PLAN_IDS.find((id) => id === plan);
           const isCurrent = plan === current && (paidPlan === undefined || paid?.period === period);
           const isNext = switching?.plan === plan && switching.period === period;
+          const opening = checkout.opening !== null && checkout.opening === paidPlan;
           const button = (() => {
             if (!canChoose || isCurrent || isNext) return null;
             if (paidPlan === undefined) {
@@ -390,7 +244,7 @@ export function Plans() {
               return keepsGoing || switching ? (
                 <button
                   type="button"
-                  className="btn btn--secondary plan-card__choose"
+                  className="btn btn--secondary price-card__action"
                   disabled={busy !== null}
                   onClick={() => {
                     setCancelling(true);
@@ -401,47 +255,43 @@ export function Plans() {
               ) : null;
             }
             if (!isSubscribable(paidPlan, period)) return null;
-            const upgrade = chooseLabel(paidPlan, period, status).startsWith('Upgrade');
+            const label = chooseLabel(paidPlan, period, status);
+            const primary = paid ? label.startsWith('Upgrade') : paidPlan === RECOMMENDED_PLAN;
             return (
               <button
                 type="button"
-                className={`btn ${upgrade || !paid ? 'btn--primary' : 'btn--secondary'} plan-card__choose`}
-                disabled={busy !== null}
+                className={`btn ${primary ? 'btn--primary' : 'btn--secondary'} price-card__action`}
+                disabled={busy !== null || checkout.opening !== null}
                 onClick={() => {
                   choose(paidPlan, period);
                 }}
               >
-                {busy === paidPlan ? 'Opening…' : chooseLabel(paidPlan, period, status)}
+                {busy === paidPlan || opening ? 'Opening…' : label}
               </button>
             );
           })();
+          const badge = isCurrent
+            ? paid && !keepsGoing
+              ? `Until ${formatDay(paid.paidUntil)}`
+              : 'Your plan'
+            : switching && isNext
+              ? `From ${formatDay(switching.startsAt)}`
+              : undefined;
           return (
-            <li key={plan} className={`plan-card${isCurrent ? ' is-current' : ''}`}>
-              <div className="plan-card__head">
-                <h2 className="plan-card__name">{PLAN_NAMES[plan]}</h2>
-                {isCurrent && (
-                  <span className="plan-card__badge">
-                    {paid && !keepsGoing ? `Until ${formatDay(paid.paidUntil)}` : 'Your plan'}
-                  </span>
-                )}
-                {switching && isNext && (
-                  <span className="plan-card__badge">From {formatDay(switching.startsAt)}</span>
-                )}
-              </div>
-              <p className="plan-card__storage">{storageLine(plan)}</p>
-              <p className="plan-card__price">
-                {paidPlan === undefined ? 'Free' : priceLine(paidPlan, period)}
-              </p>
-              {paidPlan !== undefined && period === 'yearly' && (
-                <p className="plan-card__note">
-                  {formatInr(PLAN_PRICES_INR[paidPlan].monthly * 12)} if paid monthly
-                </p>
-              )}
-              {paidPlan !== undefined && !isSubscribable(paidPlan, period) && (
-                <p className="plan-card__note">Yearly Max is coming soon. Monthly works now.</p>
-              )}
+            <PriceCard
+              key={plan}
+              plan={plan}
+              period={period}
+              headingLevel={2}
+              current={isCurrent}
+              recommended={!paid && plan === RECOMMENDED_PLAN}
+              badge={badge}
+            >
               {button}
-            </li>
+              {paidPlan !== undefined && !isSubscribable(paidPlan, period) && (
+                <p className="price-card__note">Yearly Max is coming soon. Monthly works now.</p>
+              )}
+            </PriceCard>
           );
         })}
       </ul>

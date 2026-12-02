@@ -14,6 +14,7 @@ import { memoryProfilePhoto, remoteProfilePhoto } from '@arcafold/core/profile-p
 import { sessionStore } from '@arcafold/core/sharing';
 import { BillingProvider } from './billing';
 import { StorageProvider } from './storage';
+import { StorageOfferProvider } from './storage-offer';
 import { UploadsProvider } from './uploads';
 import { ImportsProvider } from './imports';
 import { PeopleProvider } from './people';
@@ -135,26 +136,28 @@ function OpenVault({
           <StorageProvider remote={session !== null && !initialVault}>
             <BillingProvider remote={session !== null && !initialVault}>
               <UploadsProvider>
-                <ImportsProvider>
-                  <PeopleProvider
-                    store={peopleStore}
-                    makeFinder={session && !initialVault ? startFaceFinder : null}
-                  >
-                    <SearchProvider
-                      store={searchStore}
-                      makeEncoder={session && !initialVault ? startEncoder : null}
+                <StorageOfferProvider>
+                  <ImportsProvider>
+                    <PeopleProvider
+                      store={peopleStore}
+                      makeFinder={session && !initialVault ? startFaceFinder : null}
                     >
-                      <FindProvider
-                        makeQueryEncoder={session && !initialVault ? startQueryEncoder : null}
+                      <SearchProvider
+                        store={searchStore}
+                        makeEncoder={session && !initialVault ? startEncoder : null}
                       >
-                        <DownloadsProvider>
-                          <IdleLock />
-                          {children}
-                        </DownloadsProvider>
-                      </FindProvider>
-                    </SearchProvider>
-                  </PeopleProvider>
-                </ImportsProvider>
+                        <FindProvider
+                          makeQueryEncoder={session && !initialVault ? startQueryEncoder : null}
+                        >
+                          <DownloadsProvider>
+                            <IdleLock />
+                            {children}
+                          </DownloadsProvider>
+                        </FindProvider>
+                      </SearchProvider>
+                    </PeopleProvider>
+                  </ImportsProvider>
+                </StorageOfferProvider>
               </UploadsProvider>
             </BillingProvider>
           </StorageProvider>

@@ -11,6 +11,8 @@ export type Route =
   | { name: 'terms' }
   | { name: 'signup' }
   | { name: 'recovery-key' }
+  /** Step 3 of sign-up on the website: picking how much storage, or starting on Free. */
+  | { name: 'choose-plan' }
   | { name: 'login' }
   | { name: 'unlock' }
   | { name: 'recover' }
@@ -62,6 +64,7 @@ export const paths = {
   terms: '/terms',
   signup: '/signup',
   recoveryKey: '/signup/recovery-key',
+  choosePlan: '/signup/plan',
   login: '/login',
   unlock: '/unlock',
   recover: '/recover',
@@ -132,6 +135,7 @@ const staticRoutes: Record<string, Route> = {
   '/terms': { name: 'terms' },
   '/signup': { name: 'signup' },
   '/signup/recovery-key': { name: 'recovery-key' },
+  '/signup/plan': { name: 'choose-plan' },
   '/login': { name: 'login' },
   '/unlock': { name: 'unlock' },
   '/recover': { name: 'recover' },
