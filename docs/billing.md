@@ -257,8 +257,9 @@ Decided 2026-12-01. When an account's last paid plan has ended and it stores mor
   the limit starts a new clock.
 - From `deleteFrom`, the newest uploads are to be deleted until the account is under 1 GB.
   That part isn't built yet: the server doesn't know which photos an account uploaded
-  ([security.md](security.md#who-gets-storage-back)), and how it should learn that is
-  being decided.
+  ([security.md](security.md#who-gets-storage-back)). Deepu chose on 2026-12-02 that it
+  learns it through a link sealed with a key only the Worker holds; that comes in the next
+  PR, with the Privacy Policy wording for it.
 
 ## Still to come
 
