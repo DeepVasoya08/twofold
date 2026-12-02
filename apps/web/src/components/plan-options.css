@@ -1,0 +1,70 @@
+/* Plans to pick from (components/PlanOptions.tsx). */
+
+.plan-options {
+  display: grid;
+  gap: 10px;
+}
+
+.plan-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.plan-option:hover:not(:disabled) {
+  border-color: var(--border-strong);
+}
+
+.plan-option.is-selected {
+  border: 2px solid var(--accent);
+  padding: 13px 15px;
+  background: var(--accent-soft);
+}
+
+.plan-option:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.plan-option__what {
+  display: grid;
+  gap: 2px;
+}
+
+.plan-option__what strong {
+  font-size: 16px;
+}
+
+.plan-option__what span,
+.plan-option__price span {
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.plan-option__price {
+  display: grid;
+  justify-items: end;
+  font-size: 17px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.storage-offer {
+  display: grid;
+  gap: 16px;
+}
+
+.storage-offer .pay-waiting {
+  margin: 0;
+}

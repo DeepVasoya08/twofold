@@ -51,6 +51,10 @@ interface UploadsValue {
   cancelWaiting: () => void;
   /** Ids of the photos this device stored since the vault was unlocked. */
   uploadedHere: ReadonlySet<string>;
+  /** How many photos the server turned away because storage was full. */
+  refusedForSpace: number;
+  /** Tries those photos again, as after buying more storage. */
+  retryFull: () => void;
 }
 
 const UploadsContext = createContext<UploadsValue | null>(null);
@@ -185,6 +189,7 @@ export function UploadsProvider({ children }: { children: ReactNode }) {
   );
   const summary = useMemo(() => summarizeUploads(items.map((item) => item.status)), [items]);
   const running = summary.running > 0;
+  const refusedForSpace = useMemo(() => items.filter((item) => item.full).length, [items]);
 
   // A closed or reloaded page can't keep uploading, so ask before leaving mid-upload.
   useEffect(() => {
@@ -211,8 +216,10 @@ export function UploadsProvider({ children }: { children: ReactNode }) {
       },
       cancelWaiting: uploader.cancelWaiting,
       uploadedHere,
+      refusedForSpace,
+      retryFull: uploader.retryFull,
     }),
-    [uploader, items, summary, running, dialogOpen, uploadedHere],
+    [uploader, items, summary, running, dialogOpen, uploadedHere, refusedForSpace],
   );
 
   return <UploadsContext value={value}>{children}</UploadsContext>;

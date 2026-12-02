@@ -34,9 +34,45 @@ test.describe('without JavaScript, as a crawler sees it', () => {
     await expect(page.getByText(/storage total does count every space/)).toBeVisible();
     await expect(page.getByText(/whether you have a private space/)).toHaveCount(0);
 
+    await expect(
+      page.getByText(/Razorpay knows your subscription only by a random reference/),
+    ).toBeVisible();
+
     await page.goto('/terms');
     await expect(page).toHaveTitle('Terms of Use · Arcafold');
     await expect(page.getByRole('heading', { level: 1, name: 'Terms of Use' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: 'Plans and payments' })).toBeVisible();
+    await expect(page.getByText(/We don’t refund the unused part of a period/)).toBeVisible();
+  });
+
+  test('the landing page lists the plans and their prices', async ({ page }) => {
+    await page.goto('/');
+    const pricing = page.locator('#pricing');
+    await expect(
+      pricing.getByRole('heading', { level: 2, name: 'Keep every photo. Privately.' }),
+    ).toBeVisible();
+    const cards = pricing.locator('.price-card');
+    await expect(cards).toHaveCount(4);
+    const plus = cards.filter({ hasText: 'Plus' });
+    // Yearly first, spread over its months, with Plus recommended and in photos too.
+    await expect(plus).toContainText('Recommended');
+    await expect(plus).toContainText('About 12,000 photos');
+    await expect(plus).toContainText('₹109 /month');
+    await expect(plus).toContainText('₹1,309 billed yearly');
+    await expect(cards.filter({ hasText: 'Max' })).toContainText('Monthly only, for now.');
+    // Each plan's button goes to sign-up with that plan picked.
+    await expect(plus.getByRole('link', { name: 'Get Plus' })).toHaveAttribute(
+      'href',
+      '/signup?plan=plus&period=yearly',
+    );
+    await expect(cards.filter({ hasText: 'Max' }).getByRole('link')).toHaveAttribute(
+      'href',
+      '/signup?plan=max&period=monthly',
+    );
+    await expect(cards.filter({ hasText: 'Free' }).getByRole('link')).toHaveAttribute(
+      'href',
+      '/signup',
+    );
   });
 
   test('app screens get the plain shell, kept out of search results', async ({ page }) => {
@@ -110,6 +146,20 @@ test('the landing page links to the legal pages and sign-up', async ({ page }) =
   await expect(page).toHaveURL('/');
   await page.getByRole('link', { name: 'Get started' }).first().click();
   await expect(page).toHaveURL('/signup');
+});
+
+test('the landing page’s plans switch to monthly prices', async ({ page }) => {
+  await page.goto('/');
+  const pricing = page.locator('#pricing');
+  const plus = pricing.locator('.price-card').filter({ hasText: 'Plus' });
+  await expect(plus).toContainText('₹109 /month');
+  await pricing.getByRole('radio', { name: 'Monthly' }).click();
+  await expect(plus).toContainText('₹119 /month');
+  await expect(plus).toContainText('Less than ₹4 a day');
+  await expect(plus.getByRole('link', { name: 'Get Plus' })).toHaveAttribute(
+    'href',
+    '/signup?plan=plus&period=monthly',
+  );
 });
 
 test('the FAQ opens', async ({ page }) => {

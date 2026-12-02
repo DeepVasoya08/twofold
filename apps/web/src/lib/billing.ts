@@ -1,5 +1,5 @@
 import { formatBytes } from '@arcafold/core/format-bytes';
-import { PLAN_PRICES_INR, PLAN_STORAGE } from '@arcafold/types';
+import { PLAN_PRICES_INR, PLAN_STORAGE, isSubscribable } from '@arcafold/types';
 import type {
   BillingPayment,
   BillingStatus,
@@ -45,6 +45,117 @@ export function formatAmount(amount: number, currency: string): string {
 /** "₹119 a month" or "₹1,309 a year". */
 export function priceLine(plan: PaidPlanId, period: PlanPeriod): string {
   return `${formatInr(PLAN_PRICES_INR[plan][period])} a ${period === 'monthly' ? 'month' : 'year'}`;
+}
+
+/**
+ * About how many photos each plan holds, at roughly 4 MB a photo as stored (a phone photo
+ * with its preview), rounded down. People think in photos, not gigabytes.
+ */
+export const PLAN_PHOTOS: Readonly<Record<PlanId, number>> = {
+  free: 250,
+  plus: 12_000,
+  pro: 50_000,
+  max: 250_000,
+};
+
+/** The plan shown first and picked already: the one that fits most people's camera roll. */
+export const RECOMMENDED_PLAN: PaidPlanId = 'plus';
+
+/** "About 12,000 photos". */
+export function photosLine(plan: PlanId): string {
+  return `About ${PLAN_PHOTOS[plan].toLocaleString('en-IN')} photos`;
+}
+
+/**
+ * A yearly plan's price spread over 12 months, rounded to whole rupees, in paise: what
+ * the landing page and Plans show as "/month" for yearly.
+ */
+export function yearlyPerMonth(plan: PaidPlanId): number {
+  return Math.round(PLAN_PRICES_INR[plan].yearly / 12 / 100) * 100;
+}
+
+/**
+ * "Less than ₹4 a day": a plan's price spread over the days it pays for, rounded up so it is
+ * never less than the real figure.
+ */
+export function perDayLine(plan: PaidPlanId, period: PlanPeriod): string {
+  const paise = PLAN_PRICES_INR[plan][period];
+  const yearly = period === 'yearly' ? paise : paise * 12;
+  const perDay = yearly / 365 / 100;
+  const shown = Math.ceil(perDay);
+  return `${shown === perDay ? 'About' : 'Less than'} ${formatInr(shown * 100)} a day`;
+}
+
+/** What a yearly plan costs if paid month by month instead, in paise. */
+export function twelveMonths(plan: PaidPlanId): number {
+  return PLAN_PRICES_INR[plan].monthly * 12;
+}
+
+/** One line on who each plan is for, under its button. */
+export const PLAN_FITS: Readonly<Record<PlanId, string>> = {
+  free: 'To try Arcafold out.',
+  plus: 'Fits most phones’ whole camera roll.',
+  pro: 'For years of photos, or a whole family’s.',
+  max: 'For photographers and very large archives.',
+};
+
+/** The next plan up from `plan`, or null on the biggest. */
+export function nextPlanUp(plan: PlanId): PaidPlanId | null {
+  switch (plan) {
+    case 'free':
+      return 'plus';
+    case 'plus':
+      return 'pro';
+    case 'pro':
+      return 'max';
+    case 'max':
+      return null;
+  }
+}
+
+/** From how full the account is (a fraction of its limit) to offer more storage. */
+export const NUDGE_FROM = 0.8;
+
+/** Whether the account is on Free, with no paid time left, so a plan is bought outright. */
+export function onFree(status: BillingStatus | null): boolean {
+  return status === null || status.plan === 'free' || status.paidUntil === null;
+}
+
+/**
+ * Whether to offer more storage beside the meter: on Free, with plans on sale, from
+ * `NUDGE_FROM` of the limit used.
+ */
+export function shouldNudge(status: BillingStatus | null, used: number, limit: number): boolean {
+  return status?.available === true && onFree(status) && limit > 0 && used / limit >= NUDGE_FROM;
+}
+
+/** A plan and period picked before paying, carried in the address through sign-up. */
+export interface PlanChoice {
+  plan: PaidPlanId;
+  period: PlanPeriod;
+}
+
+const PAID_PLANS: readonly string[] = ['plus', 'pro', 'max'];
+
+/**
+ * The plan picked on the landing page, from `?plan=plus&period=yearly`. Anything else, or a
+ * pair that isn't sold, is no choice at all. It only preselects a plan: the server prices it.
+ */
+export function parsePlanChoice(search: string): PlanChoice | null {
+  const params = new URLSearchParams(search);
+  const plan = params.get('plan');
+  const period = params.get('period') ?? 'monthly';
+  if (plan === null || !PAID_PLANS.includes(plan)) return null;
+  if (period !== 'monthly' && period !== 'yearly') return null;
+  const choice: PlanChoice = { plan: plan as PaidPlanId, period };
+  return isSubscribable(choice.plan, choice.period) ? choice : null;
+}
+
+/** `path` with the plan picked added to its query, keeping what it has. */
+export function withPlanChoice(path: string, choice: PlanChoice | null): string {
+  if (choice === null) return path;
+  const query = `plan=${choice.plan}&period=${choice.period}`;
+  return `${path}${path.includes('?') ? '&' : '?'}${query}`;
 }
 
 /** "50 GB", "1 TB". */
@@ -149,7 +260,7 @@ export function chooseLabel(
   status: BillingStatus | null,
 ): string {
   const name = PLAN_NAMES[plan];
-  if (!status || status.plan === 'free') return `Choose ${name}`;
+  if (!status || status.plan === 'free') return `Get ${name}`;
   if (PLAN_STORAGE[plan] > PLAN_STORAGE[status.plan]) return `Upgrade to ${name}`;
   if (plan === status.plan) return `Switch to ${period}`;
   return `Switch to ${name}`;

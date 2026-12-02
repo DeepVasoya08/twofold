@@ -372,6 +372,13 @@ or a native module.
 - Screenshots: `modules/secure-screen` marks the window `FLAG_SECURE` as Android creates it,
   so screenshots and recordings come out black and the app switcher shows a blank card. The
   recovery key is never put on the clipboard.
+- Plans: Settings shows the account's plan next to its storage ("Storage used · Plus plan"),
+  and a note when the plan ends without renewing, a renewal failed, or the account is over
+  the Free plan's limit after a plan ended (uploads paused, and the date its newest uploads go;
+  [billing.md](billing.md#after-a-plan-ends)). Plans are bought on the web only, and the phone
+  apps show no prices, no way to buy and no link to buy, not even to the website: the app
+  stores take a cut of in-app purchases, and Play and Apple outside the US also forbid
+  pointing people to buy elsewhere. A test checks the wording (`library/storage-text.ts`).
 
 Build it the same way as the spike (below), from `apps/mobile`. To try a build without a
 phone, run it on a cloud emulator: [Testing on Revyl emulators](testing-on-revyl.md).

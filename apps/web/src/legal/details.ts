@@ -18,7 +18,7 @@ export const legalDetails: LegalDetails = {
   operator: 'Deep Vasoya',
   contactEmail: 'deepvasoya08@gmail.com',
   jurisdiction: null,
-  effectiveDate: '1 October 2026',
+  effectiveDate: '2 December 2026',
 };
 
 /** Facts about the service itself, kept here so both pages say the same thing. */

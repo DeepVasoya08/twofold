@@ -11,7 +11,7 @@ import {
   View,
 } from 'react-native';
 
-import { api } from '@arcafold/core/api';
+import { api, billingApi } from '@arcafold/core/api';
 import { errorMessage } from '@arcafold/core/errors';
 import type { Session } from '@arcafold/core/account';
 import type { Device } from '@arcafold/types';
@@ -20,7 +20,7 @@ import { backupStatusText } from '../backup/backup-text';
 import { lastRunText } from '../backup/last-run';
 import { useBackup } from '../backup/use-backup';
 import { lastActiveText, shortDay } from '../library/devices';
-import { storageShown } from '../library/storage-text';
+import { planShown, storageShown } from '../library/storage-text';
 import { useAccount } from '../session/account';
 import { useProfile } from '../session/profile';
 import { AUTO_LOCK_CHOICES, autoLockLabel } from '../session/auto-lock';
@@ -401,11 +401,19 @@ export function Settings({
 
   // The account's total across both spaces: the same figure in either one, as on the web.
   const [stored, setStored] = useState<{ label: string; fraction: number } | null>(null);
+  // The plan, never its price or a way to buy one (docs/mobile.md, "Plans").
+  const [plan, setPlan] = useState<{ plan: string; note: string | null } | null>(null);
   useEffect(() => {
     let live = true;
     api.storage().then(
       ({ used, limit }) => {
         if (live) setStored(storageShown(used, limit));
+      },
+      () => undefined,
+    );
+    billingApi.status().then(
+      (status) => {
+        if (live) setPlan(planShown(status));
       },
       () => undefined,
     );
@@ -509,7 +517,9 @@ export function Settings({
           {stored ? (
             <View style={styles.storage}>
               <View style={styles.storageLine}>
-                <Text style={[styles.storageText, { color: hero.ink }]}>Storage used</Text>
+                <Text style={[styles.storageText, { color: hero.ink }]}>
+                  {plan ? `Storage used · ${plan.plan}` : 'Storage used'}
+                </Text>
                 <Text style={[styles.storageText, styles.soft, { color: hero.ink }]}>
                   {stored.label}
                 </Text>
@@ -525,6 +535,9 @@ export function Settings({
                   ]}
                 />
               </View>
+              {plan?.note ? (
+                <Text style={[styles.storageNote, { color: hero.ink }]}>{plan.note}</Text>
+              ) : null}
             </View>
           ) : null}
         </View>
@@ -743,6 +756,7 @@ const styles = StyleSheet.create({
   profileName: { fontFamily: fonts.display, fontSize: 20, letterSpacing: -0.3 },
   profileEmail: { fontSize: 13, opacity: 0.8 },
   storage: { gap: 6 },
+  storageNote: { fontSize: 13, lineHeight: 18, opacity: 0.85 },
   storageLine: { flexDirection: 'row', justifyContent: 'space-between' },
   storageText: { fontSize: 13, fontWeight: '600' },
   soft: { opacity: 0.8 },

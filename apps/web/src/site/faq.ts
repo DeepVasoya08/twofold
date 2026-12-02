@@ -18,7 +18,7 @@ export const faq: readonly { question: string; answer: string }[] = [
   {
     question: 'How much can I store?',
     answer:
-      'Each account has 1 GB of encrypted storage, shared between your library and your private space.',
+      'Free accounts have 1 GB of encrypted storage, shared between your library and your private space. Plus (50 GB), Pro (200 GB) and Max (1 TB) add more; every feature is on every plan.',
   },
   {
     question: 'Do I need to install anything?',

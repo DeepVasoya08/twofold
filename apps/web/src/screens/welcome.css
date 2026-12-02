@@ -709,6 +709,7 @@
 
 .how,
 .features,
+.pricing,
 .faq {
   max-width: 1180px;
   margin: 0 auto;
@@ -843,6 +844,24 @@
   color: var(--text-2);
   font-size: 14px;
   line-height: 1.5;
+}
+
+/* Plans side by side */
+
+.pricing {
+  padding-top: 24px;
+}
+
+.pricing__fine {
+  max-width: 720px;
+  margin-top: 16px;
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.pricing .section-head {
+  margin-bottom: 22px;
 }
 
 /* Questions beside their heading */
@@ -992,6 +1011,7 @@
 
   .how,
   .features,
+  .pricing,
   .faq {
     padding: 24px 20px 48px;
   }

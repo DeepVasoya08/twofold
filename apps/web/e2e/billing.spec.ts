@@ -10,7 +10,7 @@ import type {
   PlanChange,
 } from '@arcafold/types';
 
-import { goTo, signUp } from './helpers';
+import { MAIN_PASSWORD, choosePhotos, freshEmail, goTo, signUp } from './helpers';
 
 const DAY = 86_400_000;
 const SUBSCRIPTION = 'sub_E2eTest1';
@@ -154,20 +154,22 @@ test('buying a plan opens the payment page in a new tab, then shows the plan, pa
   await page.getByRole('button', { name: 'Get more storage' }).click();
   await expect(page).toHaveURL('/settings/plans');
   await expect(page.getByRole('heading', { name: 'Plans' })).toBeVisible();
-  await expect(page.getByText('₹119 a month')).toBeVisible();
 
-  // Yearly shows the yearly prices, and yearly Max isn't sold as a subscription.
-  await page.getByRole('radio', { name: /Yearly/ }).click();
-  await expect(page.getByText('₹1,309 a year')).toBeVisible();
+  // Yearly first, spread over its months; yearly Max isn't sold as a subscription.
+  const plus = page.locator('.price-card').filter({ hasText: 'Plus' });
+  await expect(plus).toContainText('Recommended');
+  await expect(plus).toContainText('₹109 /month');
+  await expect(plus).toContainText('₹1,309 billed yearly');
   await expect(page.getByText('Yearly Max is coming soon')).toBeVisible();
   await page.getByRole('radio', { name: 'Monthly' }).click();
+  await expect(plus).toContainText('₹119 /month');
 
   let answer: (value: unknown) => void = Boolean;
   billing.holdSubscribe = new Promise((resolve) => {
     answer = resolve;
   });
   const popup = page.waitForEvent('popup');
-  await page.getByRole('button', { name: 'Choose Plus' }).click();
+  await page.getByRole('button', { name: 'Get Plus' }).click();
   const payTab = await popup;
   // The tab says what it's waiting for, instead of staying blank.
   await expect(payTab.getByRole('heading', { name: 'Getting your payment ready…' })).toBeVisible();
@@ -189,8 +191,8 @@ test('buying a plan opens the payment page in a new tab, then shows the plan, pa
   billing.paid = true;
   await payTab.close();
   await expect(page.getByText('You’re on Plus now')).toBeVisible({ timeout: 10_000 });
-  await expect(page.locator('.plan-card.is-current')).toContainText('Plus');
-  await expect(page.getByRole('button', { name: /^Choose/ })).toHaveCount(0);
+  await expect(page.locator('.price-card.is-current')).toContainText('Plus');
+  await expect(page.getByRole('button', { name: /^Get / })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Upgrade to Pro' })).toBeVisible();
   expect(billing.subscribes).toEqual([{ plan: 'plus', period: 'monthly' }]);
 
@@ -235,7 +237,7 @@ test('a plan is upgraded for the difference, cancelled, and kept from Plans', as
   billing.paid = true;
   await payTab.close();
   await expect(page.getByText('You’re on Pro now')).toBeVisible({ timeout: 10_000 });
-  await expect(page.locator('.plan-card.is-current')).toContainText('Pro');
+  await expect(page.locator('.price-card.is-current')).toContainText('Pro');
   expect(billing.subscribes).toEqual([{ plan: 'pro', period: 'monthly' }]);
 
   // Cancel is on Plans, and a cancelled plan can be kept.
@@ -277,4 +279,102 @@ test('plans can’t be bought until Razorpay is set up on the server', async ({ 
   await expect(page.getByText('Free plan')).toBeVisible();
   await expect(page.getByText('1 GB for everything your account stores.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Get more storage' })).toHaveCount(0);
+});
+
+test('a plan picked on the landing page is offered again after sign-up, ready to pay', async ({
+  page,
+}) => {
+  const billing = new FakeBilling();
+  await billing.install(page);
+  await page.goto('/');
+  await page.locator('#pricing').getByRole('link', { name: 'Get Plus' }).click();
+  await expect(page).toHaveURL('/signup?plan=plus&period=yearly');
+  await page.getByLabel('Your name').fill('Sam');
+  await page.getByLabel('Email').fill(freshEmail());
+  await page.getByLabel('Password', { exact: true }).fill(MAIN_PASSWORD);
+  await page.getByLabel('Confirm password').fill(MAIN_PASSWORD);
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByLabel("I've saved my recovery key somewhere safe").check();
+  await page.getByRole('button', { name: 'Continue' }).click();
+
+  // Plus, yearly, is picked already: one tap to pay.
+  await expect(page.getByRole('heading', { name: 'Pick your storage' })).toBeVisible();
+  await expect(page.getByRole('radio', { name: /Plus · 50 GB/ })).toBeChecked();
+  await expect(page.getByRole('radio', { name: /Yearly/ })).toBeChecked();
+  const popup = page.waitForEvent('popup');
+  await page.getByRole('button', { name: 'Continue with Plus · ₹1,309 a year' }).click();
+  const payTab = await popup;
+  await expect.poll(() => payTab.url()).toContain('https://pay.arcafold.com/checkout#');
+  await expect(page.getByText('Finish paying in the other tab')).toBeVisible();
+  billing.paid = true;
+  await payTab.close();
+  await expect(page.getByText('You’re on Plus now')).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByRole('heading', { level: 1, name: 'Photos' })).toBeVisible();
+  expect(billing.subscribes).toEqual([{ plan: 'plus', period: 'yearly' }]);
+});
+
+test('Free nearly full offers Plus, and photos turned away for space upload once it’s bought', async ({
+  page,
+}) => {
+  const billing = new FakeBilling();
+  await billing.install(page);
+  const limit = 1024 ** 3;
+  let full = true;
+  await page.route('**/api/account/storage', (route) =>
+    route.fulfill({ json: { used: full ? limit : Math.round(limit * 0.85), limit } }),
+  );
+  await page.route('**/api/space/photos', (route) =>
+    full && route.request().method() === 'POST'
+      ? route.fulfill({
+          status: 413,
+          json: { error: 'Your storage is full. Delete some photos or files to make room.' },
+        })
+      : route.fallback(),
+  );
+  await signUp(page);
+
+  // Full: the banner can't be put away, and photos turned away say how to make room.
+  await expect(page.getByRole('complementary', { name: 'Storage' })).toContainText(
+    'Your 1 GB is full',
+  );
+  const dialog = await choosePhotos(page, 1);
+  const offer = page.getByRole('dialog', { name: 'Your 1 GB is full' });
+  await expect(offer).toContainText('1 photo didn’t upload');
+  await expect(offer.getByRole('radio', { name: /Plus · 50 GB/ })).toBeChecked();
+  const popup = page.waitForEvent('popup');
+  await offer.getByRole('button', { name: 'Get Plus and finish uploading' }).click();
+  const payTab = await popup;
+  await expect.poll(() => payTab.url()).toContain('https://pay.arcafold.com/checkout#');
+  billing.paid = true;
+  full = false;
+  await payTab.close();
+  await expect(offer).toHaveCount(0, { timeout: 10_000 });
+  // The photo goes again on its own, and the banner is gone with the plan.
+  await expect(page.getByText('1 photo added to your vault')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  await expect(page.getByRole('complementary', { name: 'Storage' })).toHaveCount(0);
+  expect(billing.subscribes).toEqual([{ plan: 'plus', period: 'monthly' }]);
+});
+
+test('Free nearly full shows a banner that can be put away for a week', async ({ page }) => {
+  const billing = new FakeBilling();
+  await billing.install(page);
+  const limit = 1024 ** 3;
+  await page.route('**/api/account/storage', (route) =>
+    route.fulfill({ json: { used: Math.round(limit * 0.86), limit } }),
+  );
+  await signUp(page);
+  const nudge = page.getByRole('complementary', { name: 'Storage' });
+  await expect(nudge).toContainText('You’ve used 86% of your 1 GB');
+  await expect(nudge).toContainText('Plus gives you 50 GB, about 12,000 photos, for ₹119 a month.');
+  await nudge.getByRole('button', { name: 'Get Plus' }).click();
+  const offer = page.getByRole('dialog', { name: 'Get more storage' });
+  await expect(offer.getByRole('button', { name: 'Get Plus · ₹119 a month' })).toBeVisible();
+  await offer.getByRole('radio', { name: /Pro · 200 GB/ }).click();
+  await expect(offer.getByRole('button', { name: 'Get Pro · ₹449 a month' })).toBeVisible();
+  await offer.getByRole('button', { name: 'Not now' }).click();
+  await nudge.getByRole('button', { name: 'Not now' }).click();
+  await expect(nudge).toHaveCount(0);
+  await goTo(page, 'Settings');
+  await expect(page.getByRole('complementary', { name: 'Storage' })).toHaveCount(0);
 });

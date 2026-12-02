@@ -40,7 +40,12 @@ export async function signUp(
   await page.getByLabel("I've saved my recovery key somewhere safe").check();
   await page.getByRole('button', { name: 'Continue' }).click();
 
-  await expect(page.getByRole('heading', { level: 1, name: 'Photos' })).toBeVisible();
+  // The plan step shows only while plans are on sale; starting on Free goes on.
+  const photos = page.getByRole('heading', { level: 1, name: 'Photos' });
+  const plans = page.getByRole('heading', { name: 'Pick your storage' });
+  await expect(photos.or(plans)).toBeVisible();
+  if (await plans.isVisible()) await page.getByRole('button', { name: /Start with Free/ }).click();
+  await expect(photos).toBeVisible();
   if (smartFeatures) await answerSmartFeatures(page, smartFeatures);
   return { email, words };
 }

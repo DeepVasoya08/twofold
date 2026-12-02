@@ -35,6 +35,7 @@ import { ProfileDialog } from '../components/ProfileDialog';
 import { ChangeEmailDialog } from '../components/ChangeEmailDialog';
 import { PlanRow } from '../components/PlanRow';
 import { StorageMeter } from '../components/StorageMeter';
+import { StorageNudge } from '../components/StorageNudge';
 import { api } from '@arcafold/core/api';
 import { onVisibleAgain } from '../lib/when-visible';
 import { AUTO_LOCK_CHOICES, parseAutoLock } from '../lib/auto-lock';
@@ -517,6 +518,7 @@ export function Settings() {
             The limit covers everything your account stores, including photos you add to libraries
             shared with you.
           </p>
+          <StorageNudge />
         </div>
         <PlanRow billing={billing} />
         <Row

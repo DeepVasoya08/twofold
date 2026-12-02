@@ -78,6 +78,45 @@ export function Terms() {
         this.
       </p>
 
+      <h2 id="plans">Plans and payments</h2>
+      <ul>
+        <li>
+          Paid plans are sold on the Arcafold website, in Indian rupees, with GST included in the
+          price shown. Payments are made through Razorpay.
+        </li>
+        <li>
+          A plan renews automatically at the end of each month or year, at the price it started on,
+          until you cancel it. You can cancel any time from Plans in Settings: it stops renewing,
+          and you keep the plan until the end of the time you’ve paid for.
+        </li>
+        <li>
+          Moving to a bigger plan starts it at once. You pay the difference for the rest of the
+          current period (the new plan’s price for the days left, less the unused part of the old
+          one), and it then renews at its own price. Moving to a smaller plan, or to another billing
+          period, starts when the time you’ve paid for ends.
+        </li>
+        <li>
+          If a renewal can’t be charged, your plan keeps working for 7 more days while the payment
+          is tried again. If it still fails, the plan ends.
+        </li>
+        <li id="refunds">
+          <strong>Refunds.</strong> We don’t refund the unused part of a period when you cancel or
+          move to a smaller plan. If you were charged by mistake, for example twice for the same
+          period or after you cancelled, write to us within 30 days and we’ll refund the wrong
+          charge in full, to the way you paid, usually within 5 to 7 working days. When setting up
+          automatic payments, Razorpay may take a small amount to check them; it gives that back by
+          itself.
+        </li>
+        <li>
+          If we change a plan’s price, we’ll tell you first, and the new price applies only to plans
+          bought or changed after that.
+        </li>
+        <li>
+          If something about a payment looks wrong, please write to us before raising a dispute with
+          your bank, so we can put it right quickly.
+        </li>
+      </ul>
+
       <h2>Your content</h2>
       <p>
         You keep all rights to the photos and other content you put in Arcafold. You give us only

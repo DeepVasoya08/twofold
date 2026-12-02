@@ -14,6 +14,7 @@ import { PhotoImage } from '../components/PhotoImage';
 import { SelectButton } from '../components/SelectButton';
 import { PhotoViewPicker } from '../components/ViewPicker';
 import { SelectionBar } from '../components/SelectionBar';
+import { StorageNudge } from '../components/StorageNudge';
 import { formatDateRange, groupByMonth, pluralize } from '../lib/format';
 import type { Photo } from '@arcafold/core/library/model';
 
@@ -81,6 +82,7 @@ export function Gallery() {
         }
       />
       <SelectionBar selection={selection} allIds={photos.map((photo) => photo.id)} />
+      <StorageNudge />
       {hasShared && status === 'ready' && (
         <div className="owner-filter" role="group" aria-label="Show photos">
           {FILTERS.map((each) => (

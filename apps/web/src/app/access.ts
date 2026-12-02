@@ -65,6 +65,7 @@ export function redirectFor(
     case 'person':
     case 'photo':
     case 'settings':
+    case 'choose-plan':
     case 'plans':
     case 'payments':
     case 'import':

@@ -183,8 +183,9 @@ buy or a link to one (store rules); they only show the plan and storage used.
 - **Settings → Storage** (`components/PlanRow.tsx`) shows the plan in one row under the usage
   bar: its price and whether it renews, ends, switches or had a failed payment, with **Get
   more storage** (or **Plans**) while Razorpay is set up. It reads the same in both spaces.
-- **Plans** (`/settings/plans`, `screens/Plans.tsx`) lists Free, Plus, Pro and Max, monthly or
-  yearly. Yearly Max says it is coming soon. A banner says where the plan stands, with
+- **Plans** (`/settings/plans`, `screens/Plans.tsx`) lists Free, Plus, Pro and Max as the same
+  cards as the landing page (`components/PriceCard.tsx`), yearly first. Yearly Max says it is
+  coming soon. A banner says where the plan stands, with
   **Cancel plan**, **Keep <plan>** or **Cancel the switch**. Each other plan has **Upgrade to**
   or **Switch to**; a change first shows what it does and costs (the server's `PlanChange`),
   and warns when the account stores more than the new plan allows.
@@ -193,6 +194,30 @@ buy or a link to one (store rules); they only show the plan and storage used.
 - **Invoices** open from Payments in a dialog with our invoice number, the account's
   name and email, the plan and the amount. **Print or save as PDF** uses the browser's print
   window, which prints the invoice alone. No PDF library is needed.
+
+### Offering more storage
+
+Plans are offered where people decide, and in words they understand (decided with Deepu on
+2026-12-02, after research on pricing pages and upgrade prompts):
+
+- **Landing page** (`#pricing`): yearly first, shown per month with the year's total and the
+  monthly total struck through; storage in photos as well as GB (about 4 MB a photo,
+  `PLAN_PHOTOS`); Plus raised and marked Recommended; a button on every card. A paid plan's
+  button goes to `/signup?plan=plus&period=yearly`.
+- **After sign-up** (`/signup/plan`, `screens/ChoosePlan.tsx`): once the recovery key is saved,
+  **Pick your storage** with the landing page's plan picked (Plus otherwise). **Continue**
+  opens Razorpay; **Start with Free** goes to the library. Skipped while plans aren't on sale,
+  if the status can't be loaded, for an account that has a plan, and after an invite link.
+- **Nearly full** (`components/StorageNudge.tsx`): on Free from 80% used, at the top of the
+  library and in Settings → Storage. **Not now** hides it for a week (a time in this browser's
+  localStorage, nothing else); once full it can't be hidden.
+- **Full** (`app/storage-offer.tsx`): when the server turns photos away (413), a dialog says
+  how many didn't upload and offers Plus or Pro; once paid they upload again on their own
+  (`Uploader.retryFull`). On a paid plan it points to Plans instead.
+
+All of these use `app/use-checkout.tsx`, the same payment flow as Plans. None of them uses
+countdowns, made-up scarcity, a "most popular" claim or wording that shames saying no: India's
+dark pattern guidelines (CCPA, 2023) forbid them, and they don't fit a privacy product.
 
 ### Paying on pay.arcafold.com
 
@@ -266,6 +291,7 @@ Decided 2026-12-01. When an account's last paid plan has ended and it stores mor
 
 ## Still to come
 
-Yearly Max as a one-time payment, a public Plans page for people who aren't signed in, the
-phone apps' plan display, and the Privacy wording for payments. Refund and dispute
-rules aren't decided yet.
+Yearly Max as a one-time payment (parked by Deepu on 2026-12-02; Max is monthly only), the
+phone apps' plan display, and live Razorpay keys (test mode until Deepu says). The landing
+page lists the plans (`#pricing`, see "Offering more storage"), and the Terms (`/terms#plans`) and Privacy Policy cover
+payments, Razorpay and refunds.

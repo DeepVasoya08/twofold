@@ -6,13 +6,21 @@ import {
   changeSummary,
   chooseLabel,
   formatInr,
+  nextPlanUp,
+  perDayLine,
+  onFree,
   overLimitOn,
+  parsePlanChoice,
   paymentFor,
   paymentLine,
   paymentStatusText,
+  photosLine,
   planStatusLine,
   priceLine,
+  shouldNudge,
   storageLine,
+  withPlanChoice,
+  yearlyPerMonth,
 } from './billing';
 
 const JAN_1 = Date.UTC(2027, 0, 1, 6);
@@ -157,7 +165,7 @@ describe('plan changes', () => {
     expect(chooseLabel('pro', 'monthly', plus)).toBe('Upgrade to Pro');
     expect(chooseLabel('plus', 'yearly', plus)).toBe('Switch to yearly');
     expect(chooseLabel('plus', 'monthly', status({ plan: 'pro' }))).toBe('Switch to Plus');
-    expect(chooseLabel('plus', 'monthly', status({ plan: 'free' }))).toBe('Choose Plus');
+    expect(chooseLabel('plus', 'monthly', status({ plan: 'free' }))).toBe('Get Plus');
   });
 
   it('knows when an account stores more than a plan allows', () => {
@@ -181,5 +189,51 @@ describe('plan changes', () => {
     expect(paymentFor(upgrade)).toBe('Upgrade to Pro');
     expect(paymentStatusText(upgrade)).toBe('Paid');
     expect(paymentStatusText({ ...upgrade, refunded: 100 })).toBe('Paid, ₹1 refunded');
+  });
+});
+
+describe('showing plans', () => {
+  it('counts photos, and spreads a year over its months', () => {
+    expect(photosLine('free')).toBe('About 250 photos');
+    expect(photosLine('plus')).toBe('About 12,000 photos');
+    expect(photosLine('max')).toBe('About 2,50,000 photos');
+    expect(formatInr(yearlyPerMonth('plus'))).toBe('₹109');
+    expect(formatInr(yearlyPerMonth('pro'))).toBe('₹412');
+    expect(perDayLine('plus', 'monthly')).toBe('Less than ₹4 a day');
+    expect(perDayLine('plus', 'yearly')).toBe('Less than ₹4 a day');
+    expect(perDayLine('pro', 'monthly')).toBe('Less than ₹15 a day');
+    expect(nextPlanUp('free')).toBe('plus');
+    expect(nextPlanUp('max')).toBeNull();
+  });
+
+  it('offers more storage on Free from 80% used, and only while plans are sold', () => {
+    const free = status({ plan: 'free', period: null, paidUntil: null, renews: false });
+    expect(onFree(free)).toBe(true);
+    expect(onFree(status({}))).toBe(false);
+    expect(shouldNudge(free, 79, 100)).toBe(false);
+    expect(shouldNudge(free, 80, 100)).toBe(true);
+    expect(shouldNudge({ ...free, available: false }, 99, 100)).toBe(false);
+    expect(shouldNudge(status({}), 99, 100)).toBe(false);
+    expect(shouldNudge(null, 99, 100)).toBe(false);
+  });
+
+  it('carries a plan picked on the landing page through sign-up', () => {
+    expect(parsePlanChoice('?plan=plus&period=yearly')).toEqual({
+      plan: 'plus',
+      period: 'yearly',
+    });
+    expect(parsePlanChoice('?plan=pro')).toEqual({ plan: 'pro', period: 'monthly' });
+    expect(parsePlanChoice('?plan=free')).toBeNull();
+    expect(parsePlanChoice('?plan=plus&period=weekly')).toBeNull();
+    // Yearly Max isn't sold yet.
+    expect(parsePlanChoice('?plan=max&period=yearly')).toBeNull();
+    expect(parsePlanChoice('')).toBeNull();
+    expect(withPlanChoice('/signup', { plan: 'plus', period: 'yearly' })).toBe(
+      '/signup?plan=plus&period=yearly',
+    );
+    expect(withPlanChoice('/signup?next=%2Fjoin', { plan: 'pro', period: 'monthly' })).toBe(
+      '/signup?next=%2Fjoin&plan=pro&period=monthly',
+    );
+    expect(withPlanChoice('/signup', null)).toBe('/signup');
   });
 });

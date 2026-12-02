@@ -7,6 +7,13 @@ import { SiteFooter, SiteHeader } from '../components/SiteChrome';
 import { landscapeDataUri } from '../mock/art';
 import type { Palette } from '../mock/art';
 import type { Person } from '../mock/data';
+import { useState } from 'react';
+
+import { PLAN_IDS, isSubscribable } from '@arcafold/types';
+import type { PlanPeriod } from '@arcafold/types';
+
+import { PeriodToggle, PriceCard } from '../components/PriceCard';
+import { PLAN_NAMES, RECOMMENDED_PLAN, withPlanChoice } from '../lib/billing';
 import { faq } from '../site/faq';
 
 import './welcome.css';
@@ -369,6 +376,8 @@ function SharingIllustration() {
 }
 
 export function Welcome() {
+  // Yearly first: it's the better price, and most people who keep photos keep them for years.
+  const [period, setPeriod] = useState<PlanPeriod>('yearly');
   return (
     <div className="welcome">
       <SiteHeader />
@@ -481,6 +490,61 @@ export function Welcome() {
               </li>
             ))}
           </ul>
+        </section>
+
+        <section id="pricing" className="pricing" aria-labelledby="pricing-title">
+          <div className="section-head">
+            <span className="eyebrow">Pricing</span>
+            <h2 id="pricing-title" className="section-title">
+              Keep every photo. Privately.
+            </h2>
+            <p className="section-lede">
+              One plan covers your library and private space together. Every feature is on every
+              plan; plans only change how much you can store.
+            </p>
+          </div>
+          <PeriodToggle period={period} onChange={setPeriod} />
+          <ul className="price-grid">
+            {PLAN_IDS.map((plan) => {
+              const paid = plan === 'free' ? null : plan;
+              const choice =
+                paid === null
+                  ? null
+                  : { plan: paid, period: isSubscribable(paid, period) ? period : 'monthly' };
+              return (
+                <PriceCard
+                  key={plan}
+                  plan={plan}
+                  period={period}
+                  recommended={plan === RECOMMENDED_PLAN}
+                >
+                  <Link
+                    to={withPlanChoice(paths.signup, choice)}
+                    className={`btn ${plan === RECOMMENDED_PLAN ? 'btn--primary' : 'btn--secondary'} price-card__action`}
+                  >
+                    {paid === null ? 'Start free' : `Get ${PLAN_NAMES[paid]}`}
+                  </Link>
+                </PriceCard>
+              );
+            })}
+          </ul>
+          <ul className="price-trust">
+            {[
+              'Cancel any time',
+              'UPI AutoPay, cards and netbanking',
+              'Prices include GST',
+              'We can’t see your photos, on any plan',
+            ].map((line) => (
+              <li key={line}>
+                <Icon name="check" size={16} />
+                {line}
+              </li>
+            ))}
+          </ul>
+          <p className="pricing__fine">
+            Photo counts are estimates, at about 4 MB a photo. Paid in India through Razorpay.
+            Cancel any time and keep your plan until the end of what you paid for.
+          </p>
         </section>
 
         <section id="faq" className="faq" aria-labelledby="faq-title">

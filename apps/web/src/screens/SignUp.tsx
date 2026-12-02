@@ -4,6 +4,7 @@ import type { SubmitEvent } from 'react';
 import { useAccount } from '../app/account';
 import { Link, useRouter } from '../app/router';
 import { parseNext, paths, withNext } from '../app/routes';
+import { parsePlanChoice, withPlanChoice } from '../lib/billing';
 import { useSubmit } from '../app/use-submit';
 import { AuthLayout } from '../components/AuthLayout';
 import { PasswordField, TextField } from '../components/Field';
@@ -41,6 +42,8 @@ export function validateSignUp(values: {
 export function SignUp() {
   const { navigate, search } = useRouter();
   const next = parseNext(search);
+  // A plan picked on the landing page, offered again once the account exists.
+  const choice = parsePlanChoice(search);
   const { prepareSignUp } = useAccount();
   const { busy, error, setError, run } = useSubmit();
   const [values, setValues] = useState({ name: '', email: '', password: '', confirm: '' });
@@ -96,7 +99,7 @@ export function SignUp() {
         setSecondsLeft(RESEND_SECONDS);
         setSends((count) => count + 1);
       } else {
-        navigate(withNext(paths.recoveryKey, next));
+        navigate(withPlanChoice(withNext(paths.recoveryKey, next), choice));
       }
     });
   };
@@ -112,7 +115,7 @@ export function SignUp() {
       void run(async () => {
         await makeKeys(await confirmSignUpEmail(codeSentTo, code));
       }).then((ok) => {
-        if (ok) navigate(withNext(paths.recoveryKey, next));
+        if (ok) navigate(withPlanChoice(withNext(paths.recoveryKey, next), choice));
       });
     };
     const resend = () => {
