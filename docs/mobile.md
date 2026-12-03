@@ -384,6 +384,12 @@ or a native module.
   website's about plans and payments (`src/support/help.ts`, with a test). From sign-in and
   unlock, Help doesn't list tickets, and a ticket needs an emailed code, so a locked phone
   shows nothing about the account.
+- Delete account: at the foot of Settings, as Apple (5.1.1(v)) and Google Play require of
+  apps that let people create an account. The password confirms it, then the same core
+  `deleteAccount` as the web wipes each space it can open and deletes the account; the phone
+  then stops backup, turns off fingerprint unlock and forgets the email and session. Help's
+  "How do I delete my account?" answer (also at arcafold.com/help, the web address Play asks
+  for) says where it is.
 
 Build it the same way as the spike (below), from `apps/mobile`. To try a build without a
 phone, run it on a cloud emulator: [Testing on Revyl emulators](testing-on-revyl.md).

@@ -25,6 +25,8 @@ describe('searchAnswers', () => {
     );
     expect(searchAnswers(SHARED_ANSWERS, 'forgot password')[0]?.id).toBe('forgot-password');
     expect(searchAnswers(SHARED_ANSWERS, 'didn’t get the code email')[0]?.id).toBe('no-code');
+    expect(searchAnswers(SHARED_ANSWERS, 'how to delete my account')[0]?.id).toBe('delete-account');
+    expect(searchAnswers(SHARED_ANSWERS, 'close account')[0]?.id).toBe('delete-account');
   });
 
   it('finds nothing for an empty or unrelated query', () => {

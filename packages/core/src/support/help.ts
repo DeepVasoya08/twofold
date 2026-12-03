@@ -155,6 +155,14 @@ export const SHARED_ANSWERS: readonly HelpAnswer[] = [
       'Yes. A ticket and its files go to our support inbox so we can help, so they aren’t end-to-end encrypted like your library. Never include your password or recovery key, and crop private photos out of screenshots.',
     keywords: ['ticket', 'support', 'screenshot', 'attachment', 'privacy'],
   },
+  {
+    id: 'delete-account',
+    topic: 'privacy',
+    question: 'How do I delete my account?',
+    answer:
+      'Open Settings, choose Delete account at the bottom and enter your password. Your account, every photo, album and file in it, and your tickets are erased for good, and people you share with lose access to what you shared. It can’t be undone, and support can’t bring it back, so download anything you want to keep first.',
+    keywords: ['delete', 'remove', 'close', 'erase', 'account', 'leave', 'data', 'gdpr'],
+  },
 ];
 
 /** The most asked questions, shown first. */

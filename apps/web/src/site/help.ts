@@ -107,6 +107,7 @@ const WEB_ONLY: readonly WebHelpAnswer[] = [
 const SHARED_LINKS: Record<string, HelpLink> = {
   'forgot-password': { label: 'Use a recovery key', to: paths.recover },
   'what-we-know': { label: 'Privacy Policy', to: paths.privacy },
+  'delete-account': { label: 'Open Settings', to: paths.settings },
 };
 
 export const webAnswers: readonly WebHelpAnswer[] = [

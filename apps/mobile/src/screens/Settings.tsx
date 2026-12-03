@@ -189,6 +189,61 @@ function PasswordSheet({ onDone }: { onDone: () => void }) {
   );
 }
 
+/**
+ * Deletes the account from inside the app, as app stores require: the password confirms it,
+ * and then everything is erased for good.
+ */
+function DeleteAccountSheet({ onClose }: { onClose: () => void }) {
+  const { deleteAccount } = useAccount();
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const submit = () => {
+    if (busy) return;
+    if (!password) {
+      setError('Enter your password to confirm.');
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    // On success the account is gone and the app shows the sign-in screen.
+    deleteAccount(password).catch((caught: unknown) => {
+      setBusy(false);
+      setError(errorMessage(caught));
+    });
+  };
+  return (
+    <Sheet
+      title="Delete your account?"
+      body="Your account and every photo and file in it will be permanently erased. This can’t be undone."
+      busy={busy}
+      onCancel={onClose}
+    >
+      <Field
+        label="Your password"
+        value={password}
+        onChangeText={(text) => {
+          setPassword(text);
+          setError(null);
+        }}
+        secure
+        autoComplete="current-password"
+        autoFocus
+        returnKeyType="go"
+        onSubmitEditing={submit}
+      />
+      {error ? <Banner>{error}</Banner> : null}
+      <Button
+        kind="danger"
+        label="Delete account"
+        busyLabel="Deleting…"
+        busy={busy}
+        onPress={submit}
+      />
+    </Sheet>
+  );
+}
+
 /** Automatic backup of the main library: on or off, and backing up now. */
 function Backup({
   session,
@@ -396,6 +451,7 @@ export function Settings({
   const [askingPassword, setAskingPassword] = useState(false);
   const [editing, setEditing] = useState(false);
   const [changingEmail, setChangingEmail] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const profile = useProfile();
   const { name, email } = session.account;
   const fingerprintOn = biometricFor === email;
@@ -715,6 +771,15 @@ export function Settings({
             void forgetAccount();
           }}
         />
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => {
+            setDeleting(true);
+          }}
+          style={styles.deleteAccount}
+        >
+          <Text style={[styles.endText, { color: palette.error }]}>Delete account</Text>
+        </Pressable>
       </ScrollView>
       {askingPassword ? (
         <PasswordSheet
@@ -727,6 +792,13 @@ export function Settings({
         <ChangeEmailSheet
           onClose={() => {
             setChangingEmail(false);
+          }}
+        />
+      ) : null}
+      {deleting ? (
+        <DeleteAccountSheet
+          onClose={() => {
+            setDeleting(false);
           }}
         />
       ) : null}
@@ -743,6 +815,12 @@ export function Settings({
 
 const styles = StyleSheet.create({
   screen: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
+  deleteAccount: {
+    alignSelf: 'center',
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+  },
   header: {
     flexDirection: 'row',
     alignItems: 'center',

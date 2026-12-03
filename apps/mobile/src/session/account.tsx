@@ -23,6 +23,7 @@ import {
   restoreSessionCookie,
 } from '@arcafold/core/api';
 import { FormError } from '@arcafold/core/errors';
+import { leaveAll } from '@arcafold/core/sharing';
 import { turnOffUploadOnly } from '@arcafold/core/upload/upload-only';
 
 import {
@@ -83,6 +84,11 @@ interface AccountValue {
   logOut: () => Promise<void>;
   /** Signs out and forgets the remembered email: for a phone that changes hands. */
   forgetAccount: () => Promise<void>;
+  /**
+   * Erases the account and every photo its spaces hold, once the password checks out (either
+   * password, as on the web), then forgets it on this phone. It can't be undone.
+   */
+  deleteAccount: (password: string) => Promise<void>;
   /** Call on every touch, so the app locks only after it has sat untouched. */
   touched: () => void;
   /**
@@ -394,6 +400,20 @@ export function AccountProvider({ children }: { children: ReactNode }) {
         dropKeys(() => ({ status: 'signed-out' }));
         await stopping;
         await api.logOut().catch(() => undefined);
+      },
+      deleteAccount: async (password) => {
+        if (state.status !== 'unlocked') throw new FormError('Unlock Arcafold first.');
+        await ops.deleteAccount(state.session, password, leaveAll);
+        // The account is gone, so nothing here may keep using it: no backup, no fingerprint
+        // unlock, no remembered email or session.
+        stopBackupRun();
+        BackupJob.cancel();
+        void keepBackup(null);
+        turnOffBiometrics();
+        forgetEmail();
+        setEmail(null);
+        void keepSession(null);
+        dropKeys(() => ({ status: 'signed-out' }));
       },
       touched: () => {
         lastTouch.current = Date.now();
