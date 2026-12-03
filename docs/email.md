@@ -54,8 +54,9 @@ space. Losing the password and the recovery key still means losing the photos.
   the approximate location (city and country, from Cloudflare's guess for the internet
   address) and the time in UTC. The email is the same whichever password or key signed in, so it
   never says whether the private space was opened. A wrong password sends nothing.
-- **Account deleted**: deleting the account emails a short confirmation to a confirmed
-  address once it's gone. There is no email for a password change: the server can't tell
+- **Account deletion**: asking to delete the account emails a confirmed address the date it
+  will be erased, how to recover it, and what to do if someone else used the password (no
+  links). Once it's erased 7 days later, a short goodbye follows. There is no email for a password change: the server can't tell
   a main password change from setting up a private space, and a dated email would be a
   record of one.
 - Notices are sent after the response is ready (`waitUntil`), and a failed send never

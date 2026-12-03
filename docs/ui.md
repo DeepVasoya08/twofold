@@ -382,7 +382,10 @@ to save the search again.
   they finish. The choice is a per-browser preference in localStorage
   (`arcafold.autoLockMinutes`); nothing secret is stored with it. Logic in
   `lib/idle-timer.ts` and `app/auto-lock.tsx`.
-- Delete account asks for a password.
+- Delete account asks for a password and says the account waits 7 days. While it waits, a
+  quiet amber line with Recover account shows above every screen, Settings starts with an
+  Account deletion section, and Upload is switched off. Albums and folders someone shared
+  whose owner is deleting their account say when they go.
 - Settings → You → Edit changes the name (shared by both spaces) and the profile photo
   (one per space, so the private space starts with initials). The photo is cropped to a
   square on the device and encrypted before upload (`app/profile.tsx`,

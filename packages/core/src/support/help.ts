@@ -160,7 +160,7 @@ export const SHARED_ANSWERS: readonly HelpAnswer[] = [
     topic: 'privacy',
     question: 'How do I delete my account?',
     answer:
-      'Open Settings, choose Delete account at the bottom and enter your password. Your account, every photo, album and file in it, and your tickets are erased for good, and people you share with lose access to what you shared. It can’t be undone, and support can’t bring it back, so download anything you want to keep first.',
+      'Open Settings, choose Delete account at the bottom and enter your password. Your account waits 7 days: you can still sign in and download everything, and Recover account in Settings takes it back. After that, your account and every photo, album and file in it, your private space included, are erased for good, and people you share with lose what you shared. Your plan stops renewing straight away.',
     keywords: ['delete', 'remove', 'close', 'erase', 'account', 'leave', 'data', 'gdpr'],
   },
 ];
