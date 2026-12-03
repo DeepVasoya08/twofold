@@ -342,7 +342,7 @@ function TicketForm({
           {files.length < SUPPORT_LIMITS.attachments && (
             <button
               type="button"
-              className="btn btn--sm"
+              className="btn btn--sm ticket__add"
               onClick={() => fileInput.current?.click()}
             >
               <Icon name="plus" size={16} />

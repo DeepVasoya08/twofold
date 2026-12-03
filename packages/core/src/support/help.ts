@@ -192,6 +192,11 @@ const STOP_WORDS = new Set([
   'for',
   'are',
   'arcafold',
+  'photo',
+  'photos',
+  'some',
+  'all',
+  'get',
 ]);
 
 function score(answer: HelpAnswer, query: readonly string[]): number {

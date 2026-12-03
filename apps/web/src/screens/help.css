@@ -235,7 +235,7 @@
   gap: 10px;
 }
 
-.help__next a {
+.help__next ul a {
   color: var(--accent-text);
   font-weight: 600;
 }
@@ -453,6 +453,10 @@
   background: var(--surface-2);
   color: var(--text);
   cursor: pointer;
+}
+
+.ticket__add {
+  justify-self: start;
 }
 
 .ticket__check {
