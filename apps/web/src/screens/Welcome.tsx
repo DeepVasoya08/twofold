@@ -532,7 +532,7 @@ export function Welcome() {
             {[
               'Cancel any time',
               'UPI AutoPay, cards and netbanking',
-              'Prices include GST',
+              'No GST or hidden charges',
               'We can’t see your photos, on any plan',
             ].map((line) => (
               <li key={line}>

@@ -16,7 +16,7 @@ come. The product decisions are in the payment design doc; this file describes t
 thing, the account's storage limit. Every feature, the private space included, is on every
 plan, so a plan says nothing about which spaces an account has.
 
-Prices are in `PLAN_PRICES_INR` (paise, GST included; a year costs 11 months). Every plan
+Prices are in `PLAN_PRICES_INR` (paise, the full amount paid: Arcafold isn't registered under GST, so none is charged; a year costs 11 months). Every plan
 and period is sold as a Razorpay subscription except yearly Max: at ₹24,739 it is above UPI
 AutoPay's ₹15,000 limit for a debit without the buyer's approval, so it will be a one-time
 yearly payment (`isSubscribable`; not built yet).

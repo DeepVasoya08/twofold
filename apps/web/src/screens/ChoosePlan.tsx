@@ -94,7 +94,8 @@ export function ChoosePlan() {
           Start with Free ({storageLine('free')})
         </button>
         <p className="choose-plan__fine">
-          Paid through Razorpay by UPI AutoPay, card or netbanking. Prices include GST.
+          Paid through Razorpay by UPI AutoPay, card or netbanking. No GST or other charges are
+          added.
         </p>
       </div>
     </AuthLayout>

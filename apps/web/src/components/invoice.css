@@ -1,47 +1,106 @@
 .invoice__sheet {
   display: grid;
-  gap: 20px;
-  padding: 20px;
+  gap: 24px;
+  padding: 28px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface);
   color: var(--text);
+  align-content: start;
+  font-size: 14px;
+  line-height: 1.45;
 }
 
-.invoice__header {
+.invoice__top {
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
   gap: 16px;
+  padding-bottom: 18px;
+  border-bottom: 2px solid var(--text);
 }
 
-.invoice__header > div,
-.invoice__to {
+.invoice__brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.invoice__title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.invoice__title h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 22px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.invoice__paid {
+  padding: 2px 8px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  color: var(--success);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.invoice__parties {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 20px;
+}
+
+.invoice__parties > div {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+
+.invoice__label {
+  margin-bottom: 4px;
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* Number, date and how it was paid, side by side in a band under the header. */
+.invoice__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 40px;
+  margin: 0;
+}
+
+.invoice__meta > div {
   display: grid;
   gap: 2px;
 }
 
-.invoice__brand {
-  font-family: var(--font-display);
-  font-size: 20px;
-}
-
-.invoice__meta {
-  display: grid;
-  grid-template-columns: auto auto;
-  gap: 2px 12px;
-  margin: 0;
-}
-
-.invoice__meta dt,
-.invoice__label {
+.invoice__meta dt {
   color: var(--text-2);
-  font-size: 13px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
 .invoice__meta dd {
   margin: 0;
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .invoice__lines {
@@ -49,33 +108,102 @@
   border-collapse: collapse;
 }
 
-.invoice__lines th,
-.invoice__lines td {
-  padding: 8px 0;
-  border-bottom: 1px solid var(--border);
+.invoice__lines th {
+  padding: 8px 10px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
   text-align: left;
+  text-transform: uppercase;
+}
+
+.invoice__lines td {
+  padding: 12px 10px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+
+.invoice__lines th:nth-child(2),
+.invoice__lines td:nth-child(2) {
+  width: 3.5em;
+  text-align: center;
 }
 
 .invoice__lines th:last-child,
 .invoice__lines td:last-child {
+  width: 7em;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.invoice__detail {
+  display: block;
+  margin-top: 2px;
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+.invoice__totals {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px 0;
+  width: min(100%, 300px);
+  margin: 0 0 0 auto;
+}
+
+.invoice__totals dt {
+  color: var(--text-2);
+}
+
+.invoice__totals dd {
+  margin: 0;
+  padding-left: 24px;
   text-align: right;
 }
 
-.invoice__lines tfoot th,
-.invoice__lines tfoot td {
-  border-bottom: 0;
+.invoice__totals .invoice__total {
+  padding-top: 8px;
+  border-top: 2px solid var(--text);
+  color: var(--text);
+  font-size: 16px;
   font-weight: 700;
 }
 
-.invoice__note {
-  margin: 0;
+.invoice__words {
+  margin: -8px 0 0;
   color: var(--text-2);
   font-size: 13px;
+  text-align: right;
+}
+
+.invoice__footer {
+  display: grid;
+  gap: 2px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+  color: var(--text-2);
+  font-size: 12px;
   overflow-wrap: anywhere;
 }
 
-/* Printing shows the invoice alone, in black on white. */
+.invoice__footer p {
+  margin: 0;
+}
+
+.invoice__footer p:first-child {
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* Printing shows the invoice alone, on an A4 page, in black on white. */
 @media print {
+  @page {
+    size: A4;
+    margin: 16mm;
+  }
+
   body * {
     visibility: hidden;
   }
@@ -89,7 +217,23 @@
   .invoice__sheet {
     position: fixed;
     inset: 0;
+    padding: 0;
     border: 0;
     background: #fff;
+    font-size: 11pt;
+  }
+
+  .invoice__top,
+  .invoice__totals .invoice__total {
+    border-color: #000;
+  }
+
+  .invoice__lines th {
+    background: #f1f1f1;
+    print-color-adjust: exact;
+  }
+
+  .invoice__brand .logo-mark {
+    print-color-adjust: exact;
   }
 }

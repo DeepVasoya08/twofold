@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { BillingPayment, BillingStatus } from '@arcafold/types';
 
 import {
+  rupeesInWords,
   changeSummary,
   chooseLabel,
   formatInr,
@@ -235,5 +236,20 @@ describe('showing plans', () => {
       '/signup?next=%2Fjoin&plan=pro&period=monthly',
     );
     expect(withPlanChoice('/signup', null)).toBe('/signup');
+  });
+});
+
+describe('rupeesInWords', () => {
+  it('writes amounts the way Indian invoices do', () => {
+    expect(rupeesInWords(11_900)).toBe('Rupees One Hundred Nineteen only');
+    expect(rupeesInWords(130_900)).toBe('Rupees One Thousand Three Hundred Nine only');
+    expect(rupeesInWords(2_473_900)).toBe(
+      'Rupees Twenty Four Thousand Seven Hundred Thirty Nine only',
+    );
+    expect(rupeesInWords(12_345_678_900)).toBe(
+      'Rupees Twelve Crore Thirty Four Lakh Fifty Six Thousand Seven Hundred Eighty Nine only',
+    );
+    expect(rupeesInWords(4_950)).toBe('Rupees Forty Nine and Fifty Paise only');
+    expect(rupeesInWords(0)).toBe('Rupees Zero only');
   });
 });

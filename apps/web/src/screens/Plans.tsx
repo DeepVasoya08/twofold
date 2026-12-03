@@ -297,9 +297,9 @@ export function Plans() {
       </ul>
 
       <p className="plans__fine-print">
-        Prices are in rupees and include any taxes. Paid with UPI AutoPay or a card through
-        Razorpay, renewing automatically until you cancel. Moving to a bigger plan starts it at
-        once: you pay only the difference for the rest of the period. Moving to a smaller plan
+        Prices are in rupees, with no GST or other charges added. Paid with UPI AutoPay or a card
+        through Razorpay, renewing automatically until you cancel. Moving to a bigger plan starts it
+        at once: you pay only the difference for the rest of the period. Moving to a smaller plan
         starts it when the time you paid for ends. Cancel any time: your plan runs to the end of the
         time you paid for.
       </p>
