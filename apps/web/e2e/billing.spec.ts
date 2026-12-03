@@ -286,6 +286,10 @@ test('a plan picked on the landing page is offered again after sign-up, ready to
 }) => {
   const billing = new FakeBilling();
   await billing.install(page);
+  // The server's limit follows the plan; the empty library never changes size meanwhile.
+  await page.route('**/api/account/storage', (route) =>
+    route.fulfill({ json: { used: 0, limit: (billing.plan === 'plus' ? 50 : 1) * 1024 ** 3 } }),
+  );
   await page.goto('/');
   await page.locator('#pricing').getByRole('link', { name: 'Get Plus' }).click();
   await expect(page).toHaveURL('/signup?plan=plus&period=yearly');
@@ -310,6 +314,11 @@ test('a plan picked on the landing page is offered again after sign-up, ready to
   await payTab.close();
   await expect(page.getByText('You’re on Plus now')).toBeVisible({ timeout: 10_000 });
   await expect(page.getByRole('heading', { level: 1, name: 'Photos' })).toBeVisible();
+  // The new limit shows straight away, without locking and unlocking.
+  await expect(page.getByRole('meter', { name: 'Storage' }).first()).toHaveAttribute(
+    'aria-valuetext',
+    /of 50 GB/,
+  );
   expect(billing.subscribes).toEqual([{ plan: 'plus', period: 'yearly' }]);
 });
 
