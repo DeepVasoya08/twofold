@@ -26,7 +26,7 @@ interface TicketRow {
 const FIRST_NUMBER = 1001;
 
 export function ticketNumber(number: number): string {
-  return `AF-${number}`;
+  return `AF-${String(number)}`;
 }
 
 function toSummary(row: TicketRow): SupportTicketSummary {

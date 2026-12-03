@@ -404,6 +404,14 @@ export function useAccount(): AccountValue {
   return account;
 }
 
+/**
+ * The account, or null outside AccountProvider: for public pages, which are also prerendered
+ * without one.
+ */
+export function useOptionalAccount(): AccountValue | null {
+  return useContext(AccountContext);
+}
+
 /** The signed-in person. Only for screens that are shown after sign-in. */
 export function useMe(): Person {
   const { me } = useAccount();

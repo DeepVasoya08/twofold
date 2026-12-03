@@ -58,7 +58,7 @@ export function readAttachments(
     if (!looksLike(attachment.type, bytes)) return null;
     total += bytes.length;
     files.push({
-      filename: `attachment-${index + 1}.${EXTENSIONS[attachment.type]}`,
+      filename: `attachment-${String(index + 1)}.${EXTENSIONS[attachment.type]}`,
       type: attachment.type,
       content: bytes,
     });
