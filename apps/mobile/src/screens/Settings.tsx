@@ -365,6 +365,7 @@ export function Settings({
   onShare,
   onJoin,
   onImport,
+  onHelp,
 }: {
   session: Session;
   /** Face grouping and Smart search on this phone. */
@@ -378,6 +379,8 @@ export function Settings({
   onJoin: () => void;
   /** Opens the screen for importing from Google Photos or Apple Photos. */
   onImport: () => void;
+  /** Opens Help: answers first, then a way to raise a ticket. */
+  onHelp: () => void;
 }) {
   const {
     space,
@@ -665,6 +668,23 @@ export function Settings({
 
         <Section title="Devices" palette={palette}>
           <Devices palette={palette} />
+        </Section>
+
+        <Section title="Help" palette={palette}>
+          <Row
+            title="Help and support"
+            icon="search"
+            detail="Answers to common questions, and a way to reach us."
+            palette={palette}
+            action={
+              <PillButton
+                label="Open"
+                accessibilityLabel="Open help"
+                palette={palette}
+                onPress={onHelp}
+              />
+            }
+          />
         </Section>
 
         <View style={styles.endButtons}>

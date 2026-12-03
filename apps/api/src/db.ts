@@ -195,6 +195,12 @@ export async function deleteAccount(db: D1Database, accountId: string): Promise<
   await db.batch([
     db.prepare('DELETE FROM sessions WHERE account_id = ?').bind(accountId),
     db.prepare('DELETE FROM email_codes WHERE account_id = ?').bind(accountId),
+    // Support tickets go too, including any raised while signed out with this email.
+    db
+      .prepare(
+        'DELETE FROM support_tickets WHERE account_id = ?1 OR email = (SELECT email FROM accounts WHERE id = ?1)',
+      )
+      .bind(accountId),
     db.prepare('DELETE FROM accounts WHERE id = ?').bind(accountId),
   ]);
 }

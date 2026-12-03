@@ -12,6 +12,8 @@ import type {
   BillingPayment,
   BillingStatus,
   ConfirmResponse,
+  CreateSupportTicketRequest,
+  CreateSupportTicketResponse,
   PlanChange,
   ClaimRefundsResponse,
   CreateFolderEditRequest,
@@ -56,6 +58,8 @@ import type {
   SignUpRequest,
   SmartFeaturesRequest,
   SubscribeResponse,
+  SupportPassResponse,
+  SupportTicketList,
   StoredProfilePhoto,
   UploadKeyResponse,
   UploadTokenList,
@@ -353,6 +357,19 @@ export const billingApi = {
   cancel: () => call<BillingStatus>('POST', '/account/billing/cancel', {}),
   /** Undoes a plan change set up for later (a switch, or keeping a cancelled plan). */
   cancelScheduled: () => call<BillingStatus>('POST', '/account/billing/scheduled/cancel', {}),
+};
+
+/**
+ * Support tickets (docs/support.md). Open signed in or out: signed out, the email is confirmed
+ * with a code and the pass that swaps for goes with the ticket.
+ */
+export const supportApi = {
+  tickets: () => call<SupportTicketList>('GET', '/support/tickets'),
+  sendCode: (email: string) => call<undefined>('POST', '/support/code', { email }),
+  verify: (email: string, code: string) =>
+    call<SupportPassResponse>('POST', '/support/verify', { email, code }),
+  raise: (body: CreateSupportTicketRequest) =>
+    call<CreateSupportTicketResponse>('POST', '/support/tickets', body),
 };
 
 /**

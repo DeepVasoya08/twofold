@@ -14,11 +14,20 @@ export const MAIL_FROM = { name: 'Arcafold', email: 'no-reply@arcafold.com' } as
 export const MAIL_LOGO_URL = 'https://arcafold.com/icon-192.png';
 export const MAIL_REPLY_TO = 'support@arcafold.com';
 
+export interface MailAttachment {
+  filename: string;
+  type: string;
+  content: Uint8Array;
+}
+
 export interface Mail {
   to: string;
   subject: string;
   text: string;
   html: string;
+  /** Where replies go, when not to support (a ticket's sender, for the support inbox). */
+  replyTo?: string;
+  attachments?: MailAttachment[];
 }
 
 /** What email needs to work, once both the sender and the code secret are in place. */
@@ -42,11 +51,19 @@ export async function sendMail(setup: MailSetup, mail: Mail): Promise<boolean> {
   try {
     await setup.email.send({
       from: MAIL_FROM,
-      replyTo: MAIL_REPLY_TO,
+      replyTo: mail.replyTo ?? MAIL_REPLY_TO,
       to: mail.to,
       subject: mail.subject,
       text: mail.text,
       html: mail.html,
+      ...(mail.attachments?.length && {
+        attachments: mail.attachments.map((file) => ({
+          filename: file.filename,
+          type: file.type,
+          disposition: 'attachment' as const,
+          content: file.content,
+        })),
+      }),
     });
     return true;
   } catch (error) {

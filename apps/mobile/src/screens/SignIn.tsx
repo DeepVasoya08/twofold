@@ -6,7 +6,7 @@ import { signInError } from '../session/forms';
 import { Banner, Button, Field, Note, Screen, useSubmit } from '../ui/kit';
 
 /** Email and either password: the one the password fits decides which space opens. */
-export function SignIn({ onSignUp }: { onSignUp: () => void }) {
+export function SignIn({ onSignUp, onHelp }: { onSignUp: () => void; onHelp: () => void }) {
   const {
     email: remembered,
     logIn,
@@ -82,6 +82,7 @@ export function SignIn({ onSignUp }: { onSignUp: () => void }) {
         />
       ) : null}
       <Note>Forgot your password? Use your recovery key at arcafold.com.</Note>
+      <Button kind="link" label="Need help?" onPress={onHelp} />
     </Screen>
   );
 }

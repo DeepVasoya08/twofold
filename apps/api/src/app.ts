@@ -10,6 +10,7 @@ import { auth } from './routes/auth';
 import { invites } from './routes/invites';
 import { razorpay } from './routes/razorpay';
 import { space } from './routes/space';
+import { support } from './routes/support';
 import type { AppEnv } from './session';
 
 /** API routes. The Worker only receives /api/* requests; static assets handle the rest. */
@@ -57,6 +58,7 @@ app.route('/account', account);
 app.route('/space', space);
 app.route('/invites', invites);
 app.route('/billing/razorpay', razorpay);
+app.route('/support', support);
 
 app.onError((error, c) => {
   console.error('Unhandled API error', error.name);
