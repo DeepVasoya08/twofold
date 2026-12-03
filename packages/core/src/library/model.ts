@@ -102,6 +102,8 @@ export interface Album {
   sharedAlbum?: boolean;
   /** Set when the album is someone else's and you can only view it. */
   viewOnly?: boolean;
+  /** Set when it's someone else's and goes when their account is deleted, at this time. */
+  closesAt?: number;
   /** The people you've shared this album with, by name. */
   sharedWith?: string[];
   /** For an album shared with you: the record of it in your space, for leaving it. */
@@ -126,6 +128,8 @@ export interface Folder {
   library?: string;
   /** Set when the folder is someone else's and you can only view it. */
   viewOnly?: boolean;
+  /** Set when it's someone else's and goes when their account is deleted, at this time. */
+  closesAt?: number;
   /**
    * Set when someone shared just this folder, or one it is inside, with you. Unless it's
    * `viewOnly`, you can add files to it.

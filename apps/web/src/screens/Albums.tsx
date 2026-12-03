@@ -1,3 +1,4 @@
+import { formatDay } from '../lib/billing';
 import { useState } from 'react';
 import type { SubmitEvent } from 'react';
 
@@ -243,6 +244,9 @@ function SmartAlbumCard({ album }: { album: SmartAlbum }) {
 /** Who an album is shared with or by, for its card. */
 function sharedLine(album: Album): string | null {
   if (album.library !== undefined) {
+    if (album.closesAt !== undefined) {
+      return `From ${album.library} · removed on ${formatDay(album.closesAt)}`;
+    }
     return `From ${album.library}${album.viewOnly ? ' · view only' : ''}`;
   }
   if (album.sharedWith && album.sharedWith.length > 0) {

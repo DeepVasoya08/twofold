@@ -393,20 +393,32 @@ test('the main password can change from the private space, which stays open', as
   await expect(page.getByRole('heading', { level: 1, name: 'Private space' })).toBeVisible();
 });
 
-test('deleting the account needs the password', async ({ page }) => {
-  const { email } = await signUp(page);
+test('deleting the account waits 7 days, read-only, and can be recovered', async ({ page }) => {
+  await signUp(page);
+  await uploadPhotos(page, 1);
   await goTo(page, 'Settings');
   await page.getByRole('button', { name: 'Delete account' }).click();
   const dialog = page.getByRole('dialog', { name: 'Delete your account?' });
+  await expect(dialog.getByText(/deleted in 7 days/)).toBeVisible();
   await dialog.getByLabel('Your password').fill('not my password at all');
-  await dialog.getByRole('button', { name: 'Delete account' }).click();
+  await dialog.getByRole('button', { name: 'Delete in 7 days' }).click();
   await expect(dialog.getByText('That password isn’t right.')).toBeVisible();
   await dialog.getByLabel('Your password').fill(MAIN_PASSWORD);
-  await dialog.getByRole('button', { name: 'Delete account' }).click();
-  await expect(page).toHaveURL('/');
+  await dialog.getByRole('button', { name: 'Delete in 7 days' }).click();
+  await expect(dialog).toBeHidden();
 
-  await logIn(page, email, MAIN_PASSWORD);
-  await expect(page.getByText('That email and password don’t match.')).toBeVisible();
+  // Still signed in and able to look, with a quiet note and the way back.
+  const banner = page.getByRole('status').filter({ hasText: 'Your account will be deleted on' });
+  await expect(banner).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Account deletion' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Delete account' })).toBeHidden();
+  await goTo(page, 'Photos');
+  await expect(decryptedTiles(page)).toHaveCount(1);
+  await expect(page.getByRole('button', { name: 'Upload', exact: true })).toBeDisabled();
+
+  await banner.getByRole('button', { name: 'Recover account' }).click();
+  await expect(banner).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Upload', exact: true })).toBeEnabled();
 });
 
 test('the password is hashed in a Web Worker, so the page keeps responding', async ({ page }) => {

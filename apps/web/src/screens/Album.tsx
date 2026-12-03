@@ -1,3 +1,4 @@
+import { ClosingNote } from '../components/ClosingNote';
 import { useDownloads } from '../app/downloads';
 import { Link, useRouter } from '../app/router';
 import { paths } from '../app/routes';
@@ -148,6 +149,7 @@ export function Album({ albumId }: { albumId: string }) {
           subtitle={sharing ?? (items.length > 0 ? photosAndFiles(items) : 'No photos yet')}
         />
       )}
+      <ClosingNote item={album} />
 
       {items.length === 0 ? (
         <EmptyState icon="image-plus" title="Nothing in here yet">

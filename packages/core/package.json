@@ -10,6 +10,7 @@
     "./background-scan": "./src/background-scan.ts",
     "./contrast": "./src/contrast.ts",
     "./crypto-loader": "./src/crypto-loader.ts",
+    "./deletion": "./src/deletion.ts",
     "./download/names": "./src/download/names.ts",
     "./download/progress": "./src/download/progress.ts",
     "./errors": "./src/errors.ts",

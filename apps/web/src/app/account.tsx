@@ -88,7 +88,15 @@ interface AccountValue {
   chooseSmartFeatures: (answer: SmartFeaturesChoice) => Promise<void>;
   /** Changes the name shown on the account (it isn't secret; sign-up sent it too). */
   changeName: (name: string) => Promise<void>;
+  /**
+   * Asks for the account to be deleted in 7 days. It stays signed in, read-only, and can be
+   * recovered until `deleteAt`.
+   */
   deleteAccount: (password: string) => Promise<void>;
+  /** When the account will be erased, if it is waiting to be deleted. */
+  deleteAt: number | null;
+  /** Takes back a waiting deletion. */
+  recoverAccount: () => Promise<void>;
   /**
    * True while the account must confirm its email before its library opens. The server
    * refuses library requests until then; this only decides what the app shows.
@@ -118,7 +126,10 @@ function accountOf(state: AccountState): AccountResponse | null {
 function withAccount(
   state: AccountState,
   changes: Partial<
-    Pick<AccountResponse, 'name' | 'smartFeatures' | 'email' | 'emailVerified' | 'mustVerifyEmail'>
+    Pick<
+      AccountResponse,
+      'name' | 'smartFeatures' | 'email' | 'emailVerified' | 'mustVerifyEmail' | 'deleteAt'
+    >
   >,
 ): AccountState {
   if (state.status === 'locked') return { ...state, account: { ...state.account, ...changes } };
@@ -389,8 +400,14 @@ export function AccountProvider({
         }),
       deleteAccount: (password) =>
         guard(async () => {
-          await ops.deleteAccount(requireSession(), password);
-          dropKeys({ status: 'signed-out' });
+          const deleteAt = await ops.deleteAccount(requireSession(), password);
+          setState((current) => withAccount(current, { deleteAt }));
+        }),
+      deleteAt: account?.deleteAt ?? null,
+      recoverAccount: () =>
+        guard(async () => {
+          const next = await ops.recoverAccount(requireSession());
+          setState((current) => withAccount(current, { deleteAt: next.account.deleteAt }));
         }),
       mustVerifyEmail: account?.mustVerifyEmail ?? false,
       emailVerified: account?.emailVerified ?? false,

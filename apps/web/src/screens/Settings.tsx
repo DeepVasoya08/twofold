@@ -43,7 +43,23 @@ import { formatLastActive, formatShortDay, photosAndFiles, pluralize } from '../
 import { MIN_PASSWORD_LENGTH } from '@arcafold/core/password';
 import { errorInput, errorMessage } from '@arcafold/core/errors';
 
+import { formatDay } from '../lib/billing';
+import { DELETE_BUTTON, RECOVER_LINE, deletionWarning } from '@arcafold/core/deletion';
+import { ACCOUNT_DELETE_DAYS } from '@arcafold/types';
+
 import './settings.css';
+
+const DELETE_WAIT_MS = ACCOUNT_DELETE_DAYS * 24 * 60 * 60 * 1000;
+
+/** What deleting means, with the day it happens if confirmed now. */
+function DeletionWarning() {
+  const [opened] = useState(() => Date.now());
+  return deletionWarning(formatDay(opened + DELETE_WAIT_MS)).map((line) => (
+    <p key={line} className="dialog__description">
+      {line}
+    </p>
+  ));
+}
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   const id = `settings-${title.toLowerCase().replace(/\s+/g, '-')}`;
@@ -401,11 +417,28 @@ export function Settings() {
       () => account.deleteAccount(current),
       () => {
         closeDialog();
-        toast.show('Account deleted');
-        navigate(paths.welcome);
+        toast.show('Your account will be deleted in 7 days');
       },
       'current',
     );
+  };
+
+  const onRecover = () => {
+    if (busy) return;
+    setBusy(true);
+    account
+      .recoverAccount()
+      .then(
+        () => {
+          toast.show('Account recovered');
+        },
+        (error: unknown) => {
+          toast.show(errorMessage(error));
+        },
+      )
+      .finally(() => {
+        setBusy(false);
+      });
   };
 
   const onAccessChange = (member: Member, access: MemberAccess) => {
@@ -468,6 +501,26 @@ export function Settings() {
   return (
     <div className="page page--narrow">
       <PageHeader title="Settings" />
+
+      {account.deleteAt !== null && (
+        <Section title="Account deletion">
+          <Row
+            icon="restore"
+            title={`Deletion on ${formatDay(account.deleteAt)}`}
+            description={RECOVER_LINE}
+            action={
+              <button
+                type="button"
+                className="btn btn--primary btn--sm"
+                disabled={busy}
+                onClick={onRecover}
+              >
+                Recover account
+              </button>
+            }
+          />
+        </Section>
+      )}
 
       <Section title="You">
         <div className="profile">
@@ -838,15 +891,17 @@ export function Settings() {
           <Icon name="logout" size={18} />
           Sign out
         </button>
-        <button
-          type="button"
-          className="btn btn--danger-ghost btn--block"
-          onClick={() => {
-            setDialog('delete');
-          }}
-        >
-          Delete account
-        </button>
+        {account.deleteAt === null && (
+          <button
+            type="button"
+            className="btn btn--danger-ghost btn--block"
+            onClick={() => {
+              setDialog('delete');
+            }}
+          >
+            Delete account
+          </button>
+        )}
       </div>
 
       <ProfileDialog open={dialog === 'profile'} onClose={closeDialog} />
@@ -1013,13 +1068,9 @@ export function Settings() {
         </div>
       </Dialog>
 
-      <Dialog
-        open={dialog === 'delete'}
-        onClose={closeDialog}
-        title="Delete your account?"
-        description="Your account and every photo in it will be permanently erased. This can't be undone."
-      >
+      <Dialog open={dialog === 'delete'} onClose={closeDialog} title="Delete your account?">
         <form className="form" onSubmit={onDelete} noValidate>
+          <DeletionWarning />
           <PasswordField
             label="Your password"
             autoComplete="current-password"
@@ -1035,7 +1086,7 @@ export function Settings() {
               Cancel
             </button>
             <button type="submit" className="btn btn--danger" disabled={busy} aria-busy={busy}>
-              {busy ? 'Deleting…' : 'Delete account'}
+              {busy ? 'Deleting…' : DELETE_BUTTON}
             </button>
           </div>
         </form>

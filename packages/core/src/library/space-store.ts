@@ -1811,6 +1811,8 @@ export interface SharedSource {
    * enforces it either way; this only keeps the app from offering what would be refused.
    */
   editable?: Promise<boolean>;
+  /** When it's erased, if its owner is deleting their account. */
+  closesAt?: number;
   store: SpaceStore;
 }
 
@@ -1909,7 +1911,10 @@ export function combinedStore(
           ...(source.album && { sharedAlbum: true }),
           ...(viewOnly && { viewOnly: true }),
         };
-        const albumMarks = source.album ? { ...marks, joinedId: source.id } : marks;
+        const closing = source.closesAt === undefined ? {} : { closesAt: source.closesAt };
+        const albumMarks = source.album
+          ? { ...marks, ...closing, joinedId: source.id }
+          : { ...marks, ...closing };
         for (const listed of loaded.photos) {
           const index = seen.get(listed.id);
           // A share can't add to your own photos either, nor put its photos in your albums.
@@ -1946,6 +1951,7 @@ export function combinedStore(
             ...folder,
             library: source.name,
             ...(viewOnly && { viewOnly: true }),
+            ...closing,
             ...(source.album && { sharedFolder: true }),
             ...(source.album && folder.parentId === undefined && { joinedId: source.id }),
           });
