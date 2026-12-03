@@ -106,6 +106,9 @@ everything from one origin, so there is no CORS and the CSP's `connect-src` need
     by the typed code or the link's token (`GET /join/:ref`, `/key`, `/hello`, `DELETE`).
     Neither has to be online at the same time as the other. See
     [security.md](security.md#invites).
+  - `/api/support/*`: support tickets, signed in or out (`code` and `verify` confirm a
+    signed-out email first). Tickets and their attachments are emailed to the support
+    inbox; attachments are never stored. See [support.md](support.md).
   - Round trips to D1 are kept few, since each one can cost a long way to the database's
     region: every space request checks its session and space token in one batch, login
     counts both guess limits in one batch, and a commit checks the files' sizes inside its
@@ -113,7 +116,8 @@ everything from one origin, so there is no CORS and the CSP's `connect-src` need
   - Tables: `accounts`, `sessions` (token hashes only), `login_failures`, `photos`,
     `albums`, `album_items`, `members`, `joined`, `pending_invites`, `face_segments`,
     `people`, `search_segments`, `search_words` and `smart_albums` (keyed by space, never
-    by account), and `invites` (up to a week, keyed by hashes of the code, link and handle).
+    by account), `invites` (up to a week, keyed by hashes of the code, link and handle) and
+    `support_tickets` (what people wrote to support, in the clear; [support.md](support.md)).
   - API tests run the real migrations on Node's built-in SQLite (`src/test/d1.ts`), an
     in-memory R2 (`src/test/r2.ts`) and the real account counters on in-memory storage
     (`src/test/counters.ts`). The SQLite stand-in answers at once; a test of a race sets its

@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 
 import { ConfirmEmail } from './src/screens/ConfirmEmail';
+import { HelpScreen } from './src/screens/HelpScreen';
 import { Home } from './src/screens/Home';
 import { RecoveryWords } from './src/screens/RecoveryWords';
 import { SignIn } from './src/screens/SignIn';
@@ -16,9 +17,25 @@ import { usePalette } from './src/ui/theme';
 function Routes() {
   const { state, pendingSignUp } = useAccount();
   const [signingUp, setSigningUp] = useState(false);
+  // Help opened from sign-in or unlock, where there's no session: tickets need an email code.
+  const [helpOpen, setHelpOpen] = useState(false);
+  const openHelp = () => {
+    setHelpOpen(true);
+  };
   // Once in, the next time the app is signed out it starts at sign-in, not sign-up.
   if (signingUp && forgetSignUpChoice(state)) setSigningUp(false);
-  switch (routeFor(state, pendingSignUp !== null, signingUp)) {
+  const route = routeFor(state, pendingSignUp !== null, signingUp);
+  if (helpOpen && (route === 'sign-in' || route === 'unlock')) {
+    return (
+      <HelpScreen
+        signedIn={false}
+        onClose={() => {
+          setHelpOpen(false);
+        }}
+      />
+    );
+  }
+  switch (route) {
     case 'starting':
       return null;
     case 'timeline':
@@ -26,7 +43,7 @@ function Routes() {
     case 'confirm-email':
       return <ConfirmEmail />;
     case 'unlock':
-      return <Unlock />;
+      return <Unlock onHelp={openHelp} />;
     case 'recovery-words':
       return <RecoveryWords />;
     case 'sign-up':
@@ -43,6 +60,7 @@ function Routes() {
           onSignUp={() => {
             setSigningUp(true);
           }}
+          onHelp={openHelp}
         />
       );
   }

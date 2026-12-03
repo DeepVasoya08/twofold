@@ -8,7 +8,7 @@ import { Banner, Button, Field, Note, Screen, useSubmit } from '../ui/kit';
  * The locked app: one password field, as on the web. The same field opens either space; the
  * password is checked on this phone and never sent anywhere.
  */
-export function Unlock() {
+export function Unlock({ onHelp }: { onHelp: () => void }) {
   const { state, unlock, logOut, biometricFor, unlockWithBiometrics } = useAccount();
   const [password, setPassword] = useState('');
   const { busy, error, setError, run } = useSubmit();
@@ -75,6 +75,7 @@ export function Unlock() {
           void logOut();
         }}
       />
+      <Button kind="link" label="Need help?" onPress={onHelp} />
     </Screen>
   );
 }

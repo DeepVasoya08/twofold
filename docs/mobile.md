@@ -379,6 +379,11 @@ or a native module.
   apps show no prices, no way to buy and no link to buy, not even to the website: the app
   stores take a cut of in-app purchases, and Play and Apple outside the US also forbid
   pointing people to buy elsewhere. A test checks the wording (`library/storage-text.ts`).
+- Help: Settings → Help, and "Need help?" on sign-in and unlock. Answers first, then a
+  ticket ([support.md](support.md)). Only the answers shared with the web show, never the
+  website's about plans and payments (`src/support/help.ts`, with a test). From sign-in and
+  unlock, Help doesn't list tickets, and a ticket needs an emailed code, so a locked phone
+  shows nothing about the account.
 
 Build it the same way as the spike (below), from `apps/mobile`. To try a build without a
 phone, run it on a cloud emulator: [Testing on Revyl emulators](testing-on-revyl.md).
