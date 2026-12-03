@@ -6,6 +6,7 @@
   "exports": {
     "./account": "./src/account.ts",
     "./api": "./src/api.ts",
+    "./app-paths": "./src/app-paths.ts",
     "./avatars": "./src/avatars.ts",
     "./background-scan": "./src/background-scan.ts",
     "./contrast": "./src/contrast.ts",

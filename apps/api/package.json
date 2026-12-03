@@ -14,6 +14,7 @@
     "drill": "node --experimental-transform-types --no-warnings --import ./scripts/register.mjs scripts/drill.ts"
   },
   "dependencies": {
+    "@arcafold/core": "workspace:*",
     "@arcafold/crypto": "workspace:*",
     "@arcafold/types": "workspace:*",
     "hono": "^4.13.23",

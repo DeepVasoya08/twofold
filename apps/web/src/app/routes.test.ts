@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
+import { isAppPath } from '@arcafold/core/app-paths';
+
 import { redirectFor } from './access';
 import { forgetNames } from './addresses';
 import { matchRoute, parseNext, parsePhotoContext, paths, withNext } from './routes';
@@ -267,5 +269,31 @@ describe('the recovery words screen', () => {
     const recovering = { space: null, signingUp: false, changingKeys: true, recovering: true };
     expect(redirectFor(route, signedOut, recovering)).toBeNull();
     expect(redirectFor(route, lockedAccount, recovering)).toBeNull();
+  });
+});
+
+describe('the Worker’s list of app addresses (isAppPath)', () => {
+  it('agrees with matchRoute on every screen and on addresses that name nothing', () => {
+    const addresses = [
+      ...Object.values(paths).flatMap((path: unknown) => (typeof path === 'string' ? [path] : [])),
+      '/help/ticket',
+      paths.album('a1'),
+      paths.smartAlbum('s1'),
+      paths.folder('f1'),
+      paths.file('f2'),
+      paths.person('g1'),
+      paths.photo('p1'),
+      paths.shareAlbum('a2'),
+      paths.join('AAAAAAAAAAAAAAAAAAAAAA'),
+      '/blog',
+      '/pricing',
+      '/photos/kyoto',
+      '/join/short',
+      '/settings/nothing',
+    ];
+    for (const address of addresses) {
+      const screen = matchRoute(address).name !== 'not-found';
+      expect({ address, screen: isAppPath(address) }).toEqual({ address, screen });
+    }
   });
 });

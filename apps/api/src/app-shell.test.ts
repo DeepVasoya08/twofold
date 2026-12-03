@@ -20,13 +20,29 @@ function fakeAssets() {
 }
 
 describe('serveAppShell', () => {
-  it.each(['/photos', '/albums/kyoto', '/settings/share', '/join/abc'])(
-    'answers the app path %s with the shell',
+  it.each([
+    '/photos',
+    '/albums/AbCdEfGhIjKlMnOpQrStUv',
+    '/settings/share',
+    '/join',
+    '/join/AAAAAAAAAAAAAAAAAAAAAA',
+  ])('answers the app path %s with the shell', async (path) => {
+    const { assets, requested } = fakeAssets();
+    const res = await serveAppShell(new Request(`https://arcafold.test${path}`), assets);
+
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain('id="root"');
+    expect(requested).toEqual(['https://arcafold.test/app']);
+  });
+
+  it.each(['/blog', '/pricing', '/photos/kyoto'])(
+    'answers %s, which no screen has, with the shell and a 404',
     async (path) => {
       const { assets, requested } = fakeAssets();
       const res = await serveAppShell(new Request(`https://arcafold.test${path}`), assets);
 
-      expect(res.status).toBe(200);
+      expect(res.status).toBe(404);
+      expect(res.headers.get('content-type')).toBe('text/html');
       expect(await res.text()).toContain('id="root"');
       expect(requested).toEqual(['https://arcafold.test/app']);
     },
