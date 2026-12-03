@@ -196,12 +196,27 @@ export async function unlockWithSecret(
 }
 
 /**
- * Uses the recovery key to reopen the main library and set a new main password. The library
- * moves to a new id on the way (see completeKeyChange), and the recovery slot is sealed again
- * with the same key to follow it, so the words keep working. The private slot is copied
+ * A reset with the recovery key, checked and worked out but not made yet: the account opened
+ * with the old words, and the change to make once the new words are saved. Nothing has
+ * changed on the server, and the old words and password still work until it is made.
+ */
+export interface PendingRecovery {
+  session: Session;
+  change: PendingKeyChange;
+}
+
+/**
+ * Checks the recovery key and works out a reset of the main password: a new recovery key is
+ * made, since the old words were just typed in, perhaps somewhere they could be seen. The
+ * reset is made by completeKeyChange once the new words are saved; the main library moves to a
+ * new id then, and the old words and password stop working. The private slot is copied
  * untouched.
  */
-export async function recover(email: string, words: string, newPassword: string): Promise<Session> {
+export async function prepareRecovery(
+  email: string,
+  words: string,
+  newPassword: string,
+): Promise<PendingRecovery> {
   const crypto = await loadCrypto();
   const recoveryKey = await crypto.wordsToRecoveryKey(words);
   if (!recoveryKey) {
@@ -229,8 +244,17 @@ export async function recover(email: string, words: string, newPassword: string)
   const { keyring } = account;
   const passwordSecret = await crypto.deriveFromPassword(newPassword, keyring.salt, keyring.kdf);
   await refuseClash(keyring, passwordSecret, SLOTS.main);
-  // From here on this device is unlocked with the new main password.
-  return moveMainLibrary({ account, opened }, opened.space, passwordSecret, recoverySecret);
+  const newKey = await crypto.generateRecoveryKey();
+  return {
+    session: { account, opened },
+    change: {
+      kind: 'recover',
+      recoveryWords: await crypto.recoveryKeyToWords(newKey),
+      main: opened.space,
+      passwordSecret,
+      recoveryKey: newKey,
+    },
+  };
 }
 
 /** Refuses a new password that already opens a slot other than `index`. */
@@ -249,7 +273,7 @@ async function refuseClash(keyring: Keyring, secret: SlotSecret, index: SlotInde
  * would show the server which space it is.
  *
  * From the main library (or the recovery key) this device stays in the main library, at its
- * new id. From the private space it stays there, with the main library's new keys at hand.
+ * new id, opened with the new main password. From the private space it stays there, with the main library's new keys at hand.
  */
 async function moveMainLibrary(
   session: Session,
@@ -340,8 +364,8 @@ async function openSlotWith(
  * new recovery key. Nothing is sent until completeKeyChange.
  */
 export interface PendingKeyChange {
-  /** A new main password, or a new recovery key alone. */
-  kind: 'password' | 'recovery-key';
+  /** A new main password, a new recovery key alone, or a reset with the recovery key. */
+  kind: 'password' | 'recovery-key' | 'recover';
   recoveryWords: string[];
   main: SpaceKeys;
   passwordSecret: SlotSecret;

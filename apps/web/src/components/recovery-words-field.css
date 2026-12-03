@@ -1,0 +1,67 @@
+.recovery-words {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.recovery-words > legend {
+  margin-bottom: 7px;
+  padding: 0;
+}
+
+.recovery-words__boxes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.recovery-words__box {
+  position: relative;
+}
+
+.recovery-words__number {
+  position: absolute;
+  top: 50%;
+  left: 10px;
+  color: var(--text-3);
+  font-size: 12px;
+  font-weight: 500;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.recovery-words__input {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 8px 10px 30px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  font-size: 16px;
+  transition:
+    border-color 0.15s var(--ease),
+    box-shadow 0.15s var(--ease);
+}
+
+.recovery-words__input:hover {
+  border-color: var(--text-3);
+}
+
+.recovery-words__input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: var(--focus);
+}
+
+.recovery-words__input[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
+.recovery-words__input[aria-invalid='true']:focus {
+  box-shadow: 0 0 0 3px var(--danger-soft);
+}

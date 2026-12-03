@@ -61,7 +61,7 @@ interface PasswordFieldProps extends InputProps {
 }
 
 /** What 1Password, LastPass, Bitwarden and Dashlane read as "leave this field alone". */
-const NEVER_SAVE = {
+export const NEVER_SAVE = {
   autoComplete: 'off',
   'data-1p-ignore': 'true',
   'data-lpignore': 'true',

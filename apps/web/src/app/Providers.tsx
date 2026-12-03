@@ -133,8 +133,8 @@ function OpenVault({
         myName={session?.account.name ?? ''}
       >
         <ProfileProvider store={profileStore}>
-          <StorageProvider remote={session !== null && !initialVault}>
-            <BillingProvider remote={session !== null && !initialVault}>
+          <BillingProvider remote={session !== null && !initialVault}>
+            <StorageProvider remote={session !== null && !initialVault}>
               <UploadsProvider>
                 <StorageOfferProvider>
                   <ImportsProvider>
@@ -159,8 +159,8 @@ function OpenVault({
                   </ImportsProvider>
                 </StorageOfferProvider>
               </UploadsProvider>
-            </BillingProvider>
-          </StorageProvider>
+            </StorageProvider>
+          </BillingProvider>
         </ProfileProvider>
       </PendingInvitesProvider>
     </VaultProvider>

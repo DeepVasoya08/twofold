@@ -262,4 +262,10 @@ describe('the recovery words screen', () => {
       redirectFor(route, signedOut, { space: null, signingUp: false, changingKeys: true }),
     ).toBe(paths.signup);
   });
+
+  it('shows the new words for a reset with the recovery key, before anything is unlocked', () => {
+    const recovering = { space: null, signingUp: false, changingKeys: true, recovering: true };
+    expect(redirectFor(route, signedOut, recovering)).toBeNull();
+    expect(redirectFor(route, lockedAccount, recovering)).toBeNull();
+  });
 });

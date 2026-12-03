@@ -15,6 +15,8 @@ export function redirectFor(
     signingUp: boolean;
     /** A new main password or recovery key is waiting for its new words to be saved. */
     changingKeys?: boolean;
+    /** A reset with the recovery key is waiting for its new words to be saved. */
+    recovering?: boolean;
     search?: string;
   },
 ): string | null {
@@ -55,9 +57,11 @@ export function redirectFor(
         route.name === 'plans' ? paths.plans : paths.payments,
       );
     case 'recovery-key':
-      // Step 2 of sign-up, or the new words for a new main password or recovery key from
-      // Settings. Once those are saved (or with nothing waiting) Settings is where to be.
+      // Step 2 of sign-up, the new words for a new main password or recovery key from
+      // Settings, or for a reset from /recover. Once those are saved (or with nothing waiting) Settings is where to be.
       if (options.signingUp) return null;
+      // A reset with the recovery key: signed in with the old words but not unlocked yet.
+      if (options.recovering && status !== 'unlocked') return null;
       if (status === 'unlocked') return options.changingKeys ? null : paths.settings;
       return status === 'locked' ? paths.unlock : paths.signup;
     case 'gallery':

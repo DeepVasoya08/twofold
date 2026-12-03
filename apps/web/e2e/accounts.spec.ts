@@ -23,9 +23,28 @@ const decryptedTiles = (page: Page) => page.locator('.photo-tile img');
 async function recover(page: Page, email: string, words: string, password: string) {
   await page.goto('/recover');
   await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Recovery key').fill(words);
+  await page.getByLabel('Word 1', { exact: true }).fill(words);
   await page.getByLabel('New password').fill(password);
   await page.getByRole('button', { name: 'Reset password' }).click();
+}
+
+/**
+ * After a reset from /recover: the new words show before anything changes; saving them makes
+ * the reset and opens the library. Returns the new words.
+ */
+async function saveWordsAfterReset(page: Page): Promise<string> {
+  await expect(page).toHaveURL('/signup/recovery-key');
+  await expect(
+    page.getByText(/the ones you just entered stop working once you continue/),
+  ).toBeVisible();
+  const wordList = page.getByRole('list', { name: 'Recovery key' }).getByRole('listitem');
+  await expect(wordList).toHaveCount(12);
+  const words = (await wordList.allTextContents()).join(' ');
+  await page.getByLabel("I've saved my recovery key somewhere safe").check();
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.getByText('Password reset. Welcome back.')).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Photos' })).toBeVisible();
+  return words;
 }
 
 /** Ticks the box on the new recovery words screen and continues; returns the words. */
@@ -149,14 +168,14 @@ test('one password box opens the library or the private space', async ({ page })
   await expect(page.getByRole('heading', { level: 1, name: 'Private space' })).toBeVisible();
 });
 
-test('the recovery key resets the main password, and keeps working', async ({ page }) => {
+test('the recovery key resets the main password and is replaced by new words', async ({ page }) => {
   const { email, words } = await signUp(page);
   await uploadPhotos(page, 1);
   await signOut(page);
 
   await recover(page, email, words, 'a-brand-new-password-7');
-  await expect(page.getByText('Password reset. Welcome back.')).toBeVisible();
-  await expect(page.getByRole('heading', { level: 1, name: 'Photos' })).toBeVisible();
+  const newWords = await saveWordsAfterReset(page);
+  expect(newWords).not.toBe(words);
   // The library moved to a new id on the way, with everything in it.
   await expect(decryptedTiles(page)).toHaveCount(1);
 
@@ -166,11 +185,27 @@ test('the recovery key resets the main password, and keeps working', async ({ pa
   await logIn(page, email, 'a-brand-new-password-7');
   await expect(page.getByRole('heading', { level: 1, name: 'Photos' })).toBeVisible();
 
-  // The same words followed the library, so they work again.
+  // The words that were typed in stopped working; the new ones work.
   await signOut(page);
   await recover(page, email, words, 'a-third-password-8');
-  await expect(page.getByText('Password reset. Welcome back.')).toBeVisible();
+  await expect(page.getByRole('alert')).toContainText('doesn’t match this account');
+  await recover(page, email, newWords, 'a-third-password-8');
+  await saveWordsAfterReset(page);
   await expect(decryptedTiles(page)).toHaveCount(1);
+});
+
+test('leaving the new words unsaved after /recover changes nothing', async ({ page }) => {
+  const { email, words } = await signUp(page);
+  await signOut(page);
+  await recover(page, email, words, 'a-brand-new-password-7');
+  await expect(page).toHaveURL('/signup/recovery-key');
+  // Walk away: the old password and words still work.
+  await page.goto('/login');
+  await logIn(page, email, MAIN_PASSWORD);
+  await expect(page.getByRole('heading', { level: 1, name: 'Photos' })).toBeVisible();
+  await signOut(page);
+  await recover(page, email, words, 'a-brand-new-password-7');
+  await saveWordsAfterReset(page);
 });
 
 test('a wrong recovery key is refused', async ({ page }) => {
@@ -181,11 +216,42 @@ test('a wrong recovery key is refused', async ({ page }) => {
   const other = [...list.slice(0, 11), list[11] === 'zoo' ? 'abandon' : 'zoo'].join(' ');
   await page.goto('/recover');
   await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Recovery key').fill(other);
+  await page.getByLabel('Word 1', { exact: true }).fill(other);
   await page.getByLabel('New password').fill('a-brand-new-password-7');
   await page.getByRole('button', { name: 'Reset password' }).click();
   await expect(page.getByRole('alert')).toBeVisible();
   await expect(page).toHaveURL('/recover');
+});
+
+test('recovery words go in twelve boxes, typed with spaces or pasted anywhere', async ({
+  page,
+}) => {
+  await page.goto('/recover');
+  const box = (n: number) => page.getByLabel(`Word ${String(n)}`, { exact: true });
+  const words = page.getByRole('group', { name: 'Recovery key' });
+  await expect(words.getByRole('textbox')).toHaveCount(12);
+
+  // A space moves on to the next box. No word is ever singled out as wrong.
+  await box(1).click();
+  await page.keyboard.type('Legal winnr thank ');
+  await expect(box(1)).toHaveValue('legal');
+  await expect(box(2)).toHaveValue('winnr');
+  await expect(box(4)).toBeFocused();
+  await expect(page.getByText('3 of 12 words')).toBeVisible();
+  await expect(words.locator('[aria-invalid="true"]')).toHaveCount(0);
+
+  // A whole key pasted into any box fills all twelve, from the first.
+  const key = 'legal winner thank year wave sausage worth useful legal winner thank yellow';
+  await box(5).fill(key);
+  await expect(page.getByText('12 of 12 words')).toBeVisible();
+  for (const [index, word] of key.split(' ').entries()) {
+    await expect(box(index + 1)).toHaveValue(word);
+  }
+
+  // Backspace in an empty box goes back to the one before.
+  await box(12).fill('');
+  await page.keyboard.press('Backspace');
+  await expect(box(11)).toBeFocused();
 });
 
 test('a new recovery key replaces the old one', async ({ page }) => {
@@ -232,7 +298,7 @@ test('a new recovery key replaces the old one', async ({ page }) => {
   await recover(page, email, oldWords, 'a-brand-new-password-7');
   await expect(page.getByRole('alert')).toContainText('doesn’t match this account');
   await recover(page, email, words.join(' '), 'a-brand-new-password-7');
-  await expect(page.getByText('Password reset. Welcome back.')).toBeVisible();
+  await saveWordsAfterReset(page);
 });
 
 test('changing the main password comes with new recovery words', async ({ page }) => {
@@ -275,7 +341,7 @@ test('changing the main password comes with new recovery words', async ({ page }
   await recover(page, email, oldWords, 'a-brand-new-password-7');
   await expect(page.getByRole('alert')).toContainText('doesn’t match this account');
   await recover(page, email, words, 'a-brand-new-password-7');
-  await expect(page.getByText('Password reset. Welcome back.')).toBeVisible();
+  await saveWordsAfterReset(page);
   await expect(decryptedTiles(page)).toHaveCount(1);
 });
 
