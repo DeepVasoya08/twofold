@@ -21,7 +21,7 @@ test.describe('without JavaScript, as a crawler sees it', () => {
       /\/og-image\.png$/,
     );
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', /\/$/);
-    await expect(page.locator('script[type="application/ld+json"]')).toHaveCount(3);
+    await expect(page.locator('script[type="application/ld+json"]')).toHaveCount(4);
   });
 
   test('the legal pages are prerendered at their own paths', async ({ page }) => {
