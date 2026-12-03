@@ -1,5 +1,4 @@
 import { useMe } from '../app/account';
-import { legalDetails } from '../legal/details';
 import { PLAN_NAMES, formatAmount, formatDay, rupeesInWords, storageLine } from '../lib/billing';
 import type { BillingPayment } from '@arcafold/types';
 import { LogoMark } from './Brand';
@@ -10,6 +9,9 @@ import './invoice.css';
  * Arcafold isn't registered under GST (turnover under the threshold), so it charges none and
  * says so. Registering would make this a tax invoice, with a GSTIN, SAC and the tax shown.
  */
+/** Where questions about an invoice go: never a person's own address. */
+const SUPPORT_EMAIL = 'support@arcafold.com';
+
 export const GST_NOTE = 'Not registered under GST. No GST has been charged on this invoice.';
 
 /** What the payment was for, as the invoice's one line. */
@@ -70,10 +72,9 @@ export function Invoice({ payment }: { payment: BillingPayment }) {
         <section className="invoice__parties">
           <div>
             <span className="invoice__label">From</span>
-            <strong>{legalDetails.operator}</strong>
-            <span>Trading as Arcafold</span>
+            <strong>Arcafold</strong>
             <span>arcafold.com</span>
-            {legalDetails.contactEmail && <span>{legalDetails.contactEmail}</span>}
+            <span>{SUPPORT_EMAIL}</span>
           </div>
           <div>
             <span className="invoice__label">Billed to</span>
@@ -124,9 +125,7 @@ export function Invoice({ payment }: { payment: BillingPayment }) {
           <p>{GST_NOTE}</p>
           <p>Payment reference {payment.id}.</p>
           <p>This is a computer-generated invoice and needs no signature.</p>
-          {legalDetails.contactEmail && (
-            <p>Questions about this invoice: {legalDetails.contactEmail}</p>
-          )}
+          <p>Questions about this invoice: {SUPPORT_EMAIL}</p>
         </footer>
       </article>
       <div className="dialog__actions invoice__actions">

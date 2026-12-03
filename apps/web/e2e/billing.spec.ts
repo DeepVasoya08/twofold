@@ -214,6 +214,10 @@ test('buying a plan opens the payment page in a new tab, then shows the plan, pa
   await expect(invoice).toContainText('Amount in words: Rupees One Hundred Nineteen only');
   // Arcafold isn't registered under GST, so the invoice charges none and says so.
   await expect(invoice).toContainText('Not registered under GST. No GST has been charged');
+  // Only Arcafold and its support address, never the operator's own name or email.
+  await expect(invoice).toContainText('Questions about this invoice: support@arcafold.com');
+  await expect(invoice).not.toContainText('Vasoya');
+  await expect(invoice).not.toContainText('gmail.com');
   await expect(page.getByRole('button', { name: 'Print or save as PDF' })).toBeVisible();
   await page.getByRole('button', { name: 'Close' }).click();
 });
