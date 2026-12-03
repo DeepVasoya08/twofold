@@ -12,6 +12,9 @@ import {
   SHARE_SIZES,
   SMART_FEATURES_VERSION,
   STORAGE_SIZES,
+  SUPPORT_ATTACHMENT_TYPES,
+  SUPPORT_LIMITS,
+  SUPPORT_TOPICS,
   TRASH_BATCH_MAX,
 } from '@arcafold/types';
 
@@ -260,4 +263,34 @@ export const planChangeQuerySchema = subscribeSchema;
 /** POST /account/billing/confirm, after Razorpay Checkout closes. */
 export const confirmSubscriptionSchema = z.strictObject({
   subscriptionId: z.string().regex(/^sub_[A-Za-z0-9]{1,40}$/),
+});
+
+/** Support tickets (routes/support.ts). Text is trimmed; the server checks file contents too. */
+export const supportCodeSchema = z.strictObject({ email });
+
+export const supportVerifySchema = z.strictObject({ email, code });
+
+/** Standard base64, at most the size of one attachment. */
+const attachmentData = z
+  .string()
+  .min(4)
+  .max(Math.ceil(SUPPORT_LIMITS.attachmentBytes / 3) * 4)
+  .regex(/^[A-Za-z0-9+/]+={0,2}$/);
+
+export const createSupportTicketSchema = z.strictObject({
+  topic: z.enum(SUPPORT_TOPICS),
+  subject: z.string().trim().min(1).max(SUPPORT_LIMITS.subject),
+  message: z.string().trim().min(1).max(SUPPORT_LIMITS.message),
+  attachments: z
+    .array(z.strictObject({ type: z.enum(SUPPORT_ATTACHMENT_TYPES), data: attachmentData }))
+    .max(SUPPORT_LIMITS.attachments),
+  includeDevice: z.boolean(),
+  appVersion: z
+    .string()
+    .trim()
+    .max(32)
+    .regex(/^[A-Za-z0-9 ._-]*$/)
+    .optional(),
+  email: email.optional(),
+  pass: ticket.optional(),
 });

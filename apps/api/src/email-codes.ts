@@ -37,7 +37,15 @@ export const HOUR_MS = 60 * 60 * 1000;
  * What each kind of code is for, mixed into its scope so kinds never match each other.
  * `verify-to` counts the codes sent to a new address, whichever account asked.
  */
-export type CodePurpose = 'verify' | 'signup' | 'signup-ticket' | 'signup-from' | 'verify-to';
+export type CodePurpose =
+  | 'verify'
+  | 'signup'
+  | 'signup-ticket'
+  | 'signup-from'
+  | 'verify-to'
+  | 'support'
+  | 'support-pass'
+  | 'support-from';
 
 export const codeMessages = {
   wait: 'Wait a minute before asking for another code.',

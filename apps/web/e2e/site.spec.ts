@@ -120,7 +120,9 @@ test('the help page says where plans are bought, and Plans asks to sign in first
   await expect(page).toHaveTitle('Help · Arcafold');
   await expect(page.getByRole('heading', { level: 1, name: 'How can we help?' })).toBeVisible();
   const more = page.locator('details').filter({ hasText: 'How do I get more storage?' });
+  await more.getByText('How do I get more storage?').click();
   await expect(more).toHaveAttribute('open', '');
+  await page.getByText('Can I get a plan from the phone app?').click();
   await expect(page.getByText('Plans are chosen on arcafold.com')).toBeVisible();
   // Signed out, Plans goes through log in and comes back.
   await more.getByRole('link', { name: 'See plans' }).click();

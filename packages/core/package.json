@@ -64,6 +64,8 @@
     "./settle-each": "./src/settle-each.ts",
     "./sharing": "./src/sharing.ts",
     "./sharing-pass": "./src/sharing-pass.ts",
+    "./support/help": "./src/support/help.ts",
+    "./support/ticket": "./src/support/ticket.ts",
     "./testing/faces": "./src/testing/faces.ts",
     "./testing/fake-server": "./src/testing/fake-server.ts",
     "./upload/progress": "./src/upload/progress.ts",

@@ -64,6 +64,7 @@ import { Albums } from './Albums';
 import { People } from './People';
 import { PersonScreen } from './PersonScreen';
 import { ImportScreen } from './ImportScreen';
+import { HelpScreen } from './HelpScreen';
 import { RecentlyDeleted } from './RecentlyDeleted';
 import { SearchScreen } from './SearchScreen';
 import { BiometricSheet } from './BiometricSheet';
@@ -265,6 +266,7 @@ function HomeScreens({ session, inset }: { session: Session; inset: number }) {
   const [favoritesOpen, setFavoritesOpen] = useState(false);
   const [naming, setNaming] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   /** The photos an import just brought in, while "Just imported" shows them. */
   const [justImported, setJustImported] = useState<readonly string[] | null>(null);
@@ -1026,6 +1028,18 @@ function HomeScreens({ session, inset }: { session: Session; inset: number }) {
                 onJoin={openJoin}
                 onImport={() => {
                   setImportOpen(true);
+                }}
+                onHelp={() => {
+                  setHelpOpen(true);
+                }}
+              />
+            ) : null}
+            {helpOpen ? (
+              <HelpScreen
+                signedIn
+                pickFiles={onSystemScreen}
+                onClose={() => {
+                  setHelpOpen(false);
                 }}
               />
             ) : null}

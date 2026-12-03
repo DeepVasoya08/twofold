@@ -917,3 +917,107 @@ export type PutSmartAlbumRequest = UpdateRecordRequest;
 export interface SmartAlbumList {
   albums: StoredSmartAlbum[];
 }
+
+/**
+ * Support tickets (docs/support.md). What people write is sent to the support inbox, so it is
+ * the one thing in Arcafold that isn't end to end encrypted; the forms say so.
+ */
+export const SUPPORT_TOPICS = [
+  'uploads',
+  'signin',
+  'sharing',
+  'storage',
+  'broken',
+  'other',
+] as const;
+export type SupportTopic = (typeof SUPPORT_TOPICS)[number];
+
+export const SUPPORT_TOPIC_NAMES: Record<SupportTopic, string> = {
+  uploads: 'Uploads and backup',
+  signin: 'Sign-in and recovery',
+  sharing: 'Sharing',
+  storage: 'Storage and plans',
+  broken: 'Something is broken',
+  other: 'Other',
+};
+
+/** Open: being looked at. Done: fixed or answered. Closed: ended without a fix. */
+export const SUPPORT_STATUSES = ['open', 'done', 'closed'] as const;
+export type SupportStatus = (typeof SUPPORT_STATUSES)[number];
+
+export const SUPPORT_LIMITS = {
+  subject: 120,
+  message: 4000,
+  /** Attachments go to the support inbox in the email and are never kept. */
+  attachments: 3,
+  attachmentBytes: 5 * 1024 * 1024,
+  totalAttachmentBytes: 10 * 1024 * 1024,
+  /** Tickets one account or email can raise in a day. */
+  perDay: 5,
+} as const;
+
+export const SUPPORT_ATTACHMENT_TYPES = [
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+  'application/pdf',
+] as const;
+export type SupportAttachmentType = (typeof SUPPORT_ATTACHMENT_TYPES)[number];
+
+export interface SupportAttachment {
+  type: SupportAttachmentType;
+  /** Base64 of the file. */
+  data: string;
+}
+
+/** POST /api/support/code: a code to the email of someone who isn't signed in. */
+export interface SupportCodeRequest {
+  email: string;
+}
+
+/** POST /api/support/verify: the code, swapped for a pass to raise tickets for an hour. */
+export interface SupportVerifyRequest {
+  email: string;
+  code: string;
+}
+
+export interface SupportPassResponse {
+  pass: string;
+}
+
+/**
+ * POST /api/support/tickets. Signed in, replies go to the account's email; signed out,
+ * `email` and `pass` (from /support/verify) are needed.
+ */
+export interface CreateSupportTicketRequest {
+  topic: SupportTopic;
+  subject: string;
+  message: string;
+  attachments: SupportAttachment[];
+  /** Adds the app's version and the server's reading of the device to the ticket. */
+  includeDevice: boolean;
+  appVersion?: string;
+  email?: string;
+  pass?: string;
+}
+
+export interface SupportTicketSummary {
+  /** "AF-1042". */
+  number: string;
+  topic: SupportTopic;
+  subject: string;
+  status: SupportStatus;
+  /** Milliseconds since the epoch. */
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface CreateSupportTicketResponse {
+  ticket: SupportTicketSummary;
+}
+
+/** GET /api/support/tickets. Without a session, `signedIn` is false and the list is empty. */
+export interface SupportTicketList {
+  signedIn: boolean;
+  tickets: SupportTicketSummary[];
+}

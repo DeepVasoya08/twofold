@@ -11,6 +11,8 @@ export type Route =
   | { name: 'terms' }
   /** Answers to common questions, including where plans are bought. */
   | { name: 'help' }
+  /** Raising a support ticket, reached from an answer that didn't help (or a search with none). */
+  | { name: 'support-ticket' }
   | { name: 'signup' }
   | { name: 'recovery-key' }
   /** Step 3 of sign-up on the website: picking how much storage, or starting on Free. */
@@ -65,6 +67,14 @@ export const paths = {
   privacy: '/privacy',
   terms: '/terms',
   help: '/help',
+  /** `topic` fills in the form; `from` is the answer that didn't help, left out of suggestions. */
+  supportTicket: (topic?: string, from?: string) => {
+    const params = new URLSearchParams();
+    if (topic) params.set('topic', topic);
+    if (from) params.set('from', from);
+    const query = params.toString();
+    return query ? `/help/ticket?${query}` : '/help/ticket';
+  },
   signup: '/signup',
   recoveryKey: '/signup/recovery-key',
   choosePlan: '/signup/plan',
@@ -140,6 +150,7 @@ const staticRoutes: Record<string, Route> = {
   '/privacy': { name: 'privacy' },
   '/terms': { name: 'terms' },
   '/help': { name: 'help' },
+  '/help/ticket': { name: 'support-ticket' },
   '/signup': { name: 'signup' },
   '/signup/recovery-key': { name: 'recovery-key' },
   '/signup/plan': { name: 'choose-plan' },
