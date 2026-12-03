@@ -302,7 +302,9 @@ describe('signed out', () => {
   });
 
   it('is off until email is set up', async () => {
-    const client = new Client({ ...env, EMAIL_CODE_SECRET: undefined });
+    const off: Env = { DB: env.DB, BLOBS: env.BLOBS, COUNTERS: env.COUNTERS };
+    if (env.EMAIL) off.EMAIL = env.EMAIL;
+    const client = new Client(off);
     const res = await client.request('POST', '/support/code', { email: 'sam@example.com' });
     expect(res.status).toBe(503);
     const ticket = await client.request('POST', '/support/tickets', ticketBody());
