@@ -91,6 +91,18 @@ test('answers come first: a ticket is offered only after an answer didn’t help
   await expect(page).toHaveURL('/help/ticket?topic=uploads&from=backup-locked');
 });
 
+test('Help says how to delete an account, with a way to Settings', async ({ page }) => {
+  await page.goto('/help');
+  await page.getByLabel('Search help').fill('delete my account');
+  const answer = page.locator('details[open]').first();
+  await expect(answer).toContainText('How do I delete my account?');
+  await expect(answer).toContainText('choose Delete account at the bottom');
+  await expect(answer.getByRole('link', { name: 'Open Settings' })).toHaveAttribute(
+    'href',
+    '/settings',
+  );
+});
+
 test('a search with no answers offers a ticket', async ({ page }) => {
   await page.goto('/help');
   await page.getByLabel('Search help').fill('zebra crossing');
