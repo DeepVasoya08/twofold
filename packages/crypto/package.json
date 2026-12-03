@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./backup": "./src/backup.ts",
+    "./wordlist": "./src/wordlist.ts",
     "./webcrypto": "./src/webcrypto.ts",
     "./password-worker": "./src/password-worker.ts",
     "./file-crypto-worker": "./src/file-crypto-worker.ts"

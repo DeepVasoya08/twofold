@@ -23,7 +23,7 @@ const decryptedTiles = (page: Page) => page.locator('.photo-tile img');
 async function recover(page: Page, email: string, words: string, password: string) {
   await page.goto('/recover');
   await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Recovery key').fill(words);
+  await page.getByLabel('Word 1', { exact: true }).fill(words);
   await page.getByLabel('New password').fill(password);
   await page.getByRole('button', { name: 'Reset password' }).click();
 }
@@ -181,11 +181,44 @@ test('a wrong recovery key is refused', async ({ page }) => {
   const other = [...list.slice(0, 11), list[11] === 'zoo' ? 'abandon' : 'zoo'].join(' ');
   await page.goto('/recover');
   await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Recovery key').fill(other);
+  await page.getByLabel('Word 1', { exact: true }).fill(other);
   await page.getByLabel('New password').fill('a-brand-new-password-7');
   await page.getByRole('button', { name: 'Reset password' }).click();
   await expect(page.getByRole('alert')).toBeVisible();
   await expect(page).toHaveURL('/recover');
+});
+
+test('recovery words go in twelve boxes, typed with spaces or pasted anywhere', async ({
+  page,
+}) => {
+  await page.goto('/recover');
+  const box = (n: number) => page.getByLabel(`Word ${String(n)}`, { exact: true });
+  const words = page.getByRole('group', { name: 'Recovery key' });
+  await expect(words.getByRole('textbox')).toHaveCount(12);
+
+  // A space moves on to the next box; a misspelt word is pointed out once it's finished.
+  await box(1).click();
+  await page.keyboard.type('Legal winnr thank ');
+  await expect(box(1)).toHaveValue('legal');
+  await expect(box(2)).toHaveValue('winnr');
+  await expect(box(4)).toBeFocused();
+  await expect(
+    page.getByText('Word 2 isn’t a recovery key word. Check its spelling.'),
+  ).toBeVisible();
+  await expect(box(2)).toHaveAttribute('aria-invalid', 'true');
+
+  // A whole key pasted into any box fills all twelve, from the first.
+  const key = 'legal winner thank year wave sausage worth useful legal winner thank yellow';
+  await box(5).fill(key);
+  await expect(page.getByText('12 of 12 words')).toBeVisible();
+  for (const [index, word] of key.split(' ').entries()) {
+    await expect(box(index + 1)).toHaveValue(word);
+  }
+
+  // Backspace in an empty box goes back to the one before.
+  await box(12).fill('');
+  await page.keyboard.press('Backspace');
+  await expect(box(11)).toBeFocused();
 });
 
 test('a new recovery key replaces the old one', async ({ page }) => {

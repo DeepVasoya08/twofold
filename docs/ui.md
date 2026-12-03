@@ -366,6 +366,12 @@ to save the search again.
   way and stays open, but can't make a recovery key on its own; its Settings say the private
   password can't be recovered. Another tab still open with the old keys locks on its next
   library request, with a note to unlock again.
+- `/recover` takes the recovery key in 12 numbered boxes (`RecoveryWordsField`). A space
+  moves on to the next box, a whole key pasted into any box fills all twelve, and Backspace
+  in an empty box goes back one. A finished word that isn't in the recovery wordlist is
+  marked straight away, before anything is sent.
+- The sidebar's storage limit is asked for again whenever the plan changes, so a plan bought
+  right after sign-up shows at once, without locking and unlocking.
 - Password hashing runs in a Web Worker, so spinners keep moving and the page stays usable
   while a login or unlock works. Signing out in the meantime ("Use another account")
   cancels it: the library doesn't open afterwards.

@@ -8,7 +8,6 @@ import { photosInContext } from './PhotoViewer';
 import { aboutPerson } from './People';
 import { sharedWithLine } from './Settings';
 import { isInviteCode, normalizeInviteCode, parseInviteInput } from './JoinCode';
-import { countWords } from './Recover';
 import { notLookedAtLine, notReadyLine } from './Search';
 import { validateSignUp } from './SignUp';
 
@@ -85,13 +84,6 @@ describe('validateSignUp', () => {
     expect(
       validateSignUp({ ...valid, password: 'aaaaaaaaaaaaaaaa', confirm: 'aaaaaaaaaaaaaaaa' }),
     ).toHaveProperty('password');
-  });
-});
-
-describe('countWords', () => {
-  it('counts whitespace-separated words', () => {
-    expect(countWords('  maple   river\nlantern ')).toBe(3);
-    expect(countWords('')).toBe(0);
   });
 });
 

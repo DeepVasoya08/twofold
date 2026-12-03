@@ -9,13 +9,9 @@ import { useSubmit } from '../app/use-submit';
 import { AuthLayout } from '../components/AuthLayout';
 import { PasswordField, TextField } from '../components/Field';
 import { FormAlert } from '../components/FormAlert';
+import { RecoveryWordsField } from '../components/RecoveryWordsField';
+import { RECOVERY_WORDS, emptyWords, filledCount, firstUnknown } from '../lib/recovery-words';
 import { MIN_PASSWORD_LENGTH, isValidEmail } from '@arcafold/core/password';
-
-const RECOVERY_WORDS = 12;
-
-export function countWords(text: string): number {
-  return text.trim().split(/\s+/).filter(Boolean).length;
-}
 
 export function Recover() {
   const { navigate } = useRouter();
@@ -23,11 +19,12 @@ export function Recover() {
   const { recover } = useAccount();
   const { busy, error, setError, run } = useSubmit();
   const [email, setEmail] = useState('');
-  const [words, setWords] = useState('');
+  const [words, setWords] = useState<string[]>(emptyWords);
   const [password, setPassword] = useState('');
   const [submitted, setSubmitted] = useState(false);
 
-  const wordCount = countWords(words);
+  const wordCount = filledCount(words);
+  const wordsReady = wordCount === RECOVERY_WORDS && firstUnknown(words, null) === null;
   const errors = {
     email: submitted && !isValidEmail(email) ? 'Enter a valid email address.' : null,
     words:
@@ -43,15 +40,10 @@ export function Recover() {
   const onSubmit = (event: SubmitEvent) => {
     event.preventDefault();
     setSubmitted(true);
-    if (
-      busy ||
-      !isValidEmail(email) ||
-      wordCount !== RECOVERY_WORDS ||
-      password.length < MIN_PASSWORD_LENGTH
-    ) {
+    if (busy || !isValidEmail(email) || !wordsReady || password.length < MIN_PASSWORD_LENGTH) {
       return;
     }
-    void run(() => recover(email.trim(), words, password)).then((ok) => {
+    void run(() => recover(email.trim(), words.join(' '), password)).then((ok) => {
       if (!ok) return;
       toast.show('Password reset. Welcome back.');
       navigate(paths.gallery);
@@ -80,30 +72,14 @@ export function Recover() {
           }}
           error={errors.email}
         />
-        <div className={`field${errors.words ? ' field--error' : ''}`}>
-          <label className="field__label" htmlFor="recovery-words">
-            Recovery key
-          </label>
-          <textarea
-            id="recovery-words"
-            className="field__input field__textarea"
-            rows={3}
-            autoComplete="off"
-            autoCapitalize="off"
-            spellCheck={false}
-            placeholder="maple river garden …"
-            value={words}
-            onChange={(event) => {
-              setWords(event.currentTarget.value);
-              setError(null);
-            }}
-            aria-invalid={errors.words ? true : undefined}
-            aria-describedby="recovery-words-note"
-          />
-          <p className={errors.words ? 'field__error' : 'field__hint'} id="recovery-words-note">
-            {errors.words ?? `${String(wordCount)} of ${String(RECOVERY_WORDS)} words`}
-          </p>
-        </div>
+        <RecoveryWordsField
+          words={words}
+          onChange={(next) => {
+            setWords(next);
+            setError(null);
+          }}
+          error={errors.words}
+        />
         <PasswordField
           label="New password"
           autoComplete="new-password"
