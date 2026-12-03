@@ -46,6 +46,7 @@ import {
   leftScreen,
   locked,
   lockOnReturn,
+  withDeleteAt,
   withEmail,
   withName,
 } from './state';
@@ -84,10 +85,15 @@ interface AccountValue {
   /** Signs out and forgets the remembered email: for a phone that changes hands. */
   forgetAccount: () => Promise<void>;
   /**
-   * Erases the account and every photo its spaces hold, once the password checks out (either
-   * password, as on the web), then forgets it on this phone. It can't be undone.
+   * Asks for the account to be deleted in 7 days, once the password checks out (either
+   * password, as on the web). It stays signed in, read-only, with backup paused, and can be
+   * recovered until `deleteAt`.
    */
   deleteAccount: (password: string) => Promise<void>;
+  /** When the account will be erased, if it is waiting to be deleted. */
+  deleteAt: number | null;
+  /** Takes back a waiting deletion; backup picks up again if it was on. */
+  recoverAccount: () => Promise<void>;
   /** Call on every touch, so the app locks only after it has sat untouched. */
   touched: () => void;
   /**
@@ -402,17 +408,24 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       },
       deleteAccount: async (password) => {
         if (state.status !== 'unlocked') throw new FormError('Unlock Arcafold first.');
-        await ops.deleteAccount(state.session, password);
-        // The account is gone, so nothing here may keep using it: no backup, no fingerprint
-        // unlock, no remembered email or session.
+        const deleteAt = await ops.deleteAccount(state.session, password);
+        // Nothing can be added while it waits, so backup pauses (its setting is kept).
         stopBackupRun();
         BackupJob.cancel();
-        void keepBackup(null);
-        turnOffBiometrics();
-        forgetEmail();
-        setEmail(null);
-        void keepSession(null);
-        dropKeys(() => ({ status: 'signed-out' }));
+        setState((current) => withDeleteAt(current, deleteAt));
+      },
+      deleteAt:
+        state.status === 'unlocked'
+          ? state.session.account.deleteAt
+          : state.status === 'locked'
+            ? state.account.deleteAt
+            : null,
+      recoverAccount: async () => {
+        if (state.status !== 'unlocked') throw new FormError('Unlock Arcafold first.');
+        const next = await ops.recoverAccount(state.session);
+        setState((current) => withDeleteAt(current, next.account.deleteAt));
+        const backup = await keptBackup();
+        if (backup) BackupJob.schedule(backup.mobileData);
       },
       touched: () => {
         lastTouch.current = Date.now();

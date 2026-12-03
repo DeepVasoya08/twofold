@@ -15,6 +15,11 @@ const PLAN_NAMES = { free: 'Free', plus: 'Plus', pro: 'Pro', max: 'Max' } as con
 
 const day = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'long', year: 'numeric' });
 
+/** "10 December 2026", as the web writes plan and deletion dates. */
+export function formatLongDay(ms: number): string {
+  return day.format(new Date(ms));
+}
+
 /**
  * The plan under the storage bar, and a note when something about it needs knowing. The phone
  * apps never show prices, ways to buy, or links to buy (docs/mobile.md, "Plans"): plans are

@@ -42,6 +42,16 @@ export function withEmail(
   return state;
 }
 
+/** When the account will be erased, or null once it's recovered (the keys stay as they are). */
+export function withDeleteAt(state: AccountState, deleteAt: number | null): AccountState {
+  if (state.status === 'locked') return { ...state, account: { ...state.account, deleteAt } };
+  if (state.status === 'unlocked') {
+    const { session } = state;
+    return { ...state, session: { ...session, account: { ...session.account, deleteAt } } };
+  }
+  return state;
+}
+
 /** Minutes without a touch, on screen or in the background, before it locks (as on the web). */
 export const AUTO_LOCK_MINUTES = 1;
 

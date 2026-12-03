@@ -241,7 +241,7 @@ export function Home({ session }: { session: Session }) {
 }
 
 function HomeScreens({ session, inset }: { session: Session; inset: number }) {
-  const { space, onSystemScreen, holdLock } = useAccount();
+  const { space, onSystemScreen, holdLock, deleteAt } = useAccount();
   const palette = usePalette();
   const notice = useNotice();
   const library = useLibrary(session);
@@ -829,7 +829,7 @@ function HomeScreens({ session, inset }: { session: Session; inset: number }) {
             {floating ? (
               <TabBar tab={tab} inset={inset} palette={palette} onChange={changeTab} />
             ) : null}
-            {floating && add && library.status === 'ready' ? (
+            {floating && add && deleteAt === null && library.status === 'ready' ? (
               <AddButton
                 icon={add.icon}
                 label={add.label}

@@ -29,6 +29,7 @@ import {
   NameSheet,
 } from './AlbumSheets';
 import { PageTop, RoundButton } from './AppHeader';
+import { ClosingNote } from './ClosingNote';
 import { PhotoGrid } from './PhotoGrid';
 import { usePickToDelete } from './use-pick-to-delete';
 
@@ -176,6 +177,7 @@ export function AlbumScreen({
         </PageTop>
       )}
       {banner}
+      <ClosingNote item={album} />
       {photos.length === 0 ? (
         <View style={styles.centre}>
           <Text style={[styles.emptyTitle, { color: palette.text }]}>

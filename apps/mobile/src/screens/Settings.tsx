@@ -40,6 +40,11 @@ import type { Smart } from './SmartSettings';
 import { fonts } from '../theme';
 import { usePalette } from '../ui/theme';
 import type { Palette } from '../ui/theme';
+import { DELETE_BUTTON, RECOVER_LINE, deletionWarning } from '@arcafold/core/deletion';
+import { ACCOUNT_DELETE_DAYS } from '@arcafold/types';
+import { formatLongDay } from '../library/storage-text';
+
+const DELETE_WAIT_MS = ACCOUNT_DELETE_DAYS * 24 * 60 * 60 * 1000;
 
 /** Every device signed in to the account, this one first; others can be signed out. */
 function Devices({ palette }: { palette: Palette }) {
@@ -190,11 +195,12 @@ function PasswordSheet({ onDone }: { onDone: () => void }) {
 }
 
 /**
- * Deletes the account from inside the app, as app stores require: the password confirms it,
- * and then everything is erased for good.
+ * Deletes the account from inside the app, as app stores require: the password confirms it.
+ * It waits 7 days, read-only and recoverable, then everything is erased for good.
  */
 function DeleteAccountSheet({ onClose }: { onClose: () => void }) {
   const { deleteAccount } = useAccount();
+  const [warning] = useState(() => deletionWarning(formatLongDay(Date.now() + DELETE_WAIT_MS)));
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -206,19 +212,13 @@ function DeleteAccountSheet({ onClose }: { onClose: () => void }) {
     }
     setBusy(true);
     setError(null);
-    // On success the account is gone and the app shows the sign-in screen.
-    deleteAccount(password).catch((caught: unknown) => {
+    deleteAccount(password).then(onClose, (caught: unknown) => {
       setBusy(false);
       setError(errorMessage(caught));
     });
   };
   return (
-    <Sheet
-      title="Delete your account?"
-      body="Your account and every photo and file in it will be permanently erased. This can’t be undone."
-      busy={busy}
-      onCancel={onClose}
-    >
+    <Sheet title="Delete your account?" body={warning.join('\n\n')} busy={busy} onCancel={onClose}>
       <Field
         label="Your password"
         value={password}
@@ -235,7 +235,7 @@ function DeleteAccountSheet({ onClose }: { onClose: () => void }) {
       {error ? <Banner>{error}</Banner> : null}
       <Button
         kind="danger"
-        label="Delete account"
+        label={DELETE_BUTTON}
         busyLabel="Deleting…"
         busy={busy}
         onPress={submit}
@@ -446,8 +446,24 @@ export function Settings({
     disableBiometrics,
     autoLockMinutes,
     setAutoLockMinutes,
+    deleteAt,
+    recoverAccount,
   } = useAccount();
   const palette = usePalette();
+  const [recovering, setRecovering] = useState(false);
+  const [recoverError, setRecoverError] = useState<string | null>(null);
+  const recover = () => {
+    if (recovering) return;
+    setRecovering(true);
+    setRecoverError(null);
+    recoverAccount()
+      .catch((caught: unknown) => {
+        setRecoverError(errorMessage(caught));
+      })
+      .finally(() => {
+        setRecovering(false);
+      });
+  };
   const [askingPassword, setAskingPassword] = useState(false);
   const [editing, setEditing] = useState(false);
   const [changingEmail, setChangingEmail] = useState(false);
@@ -601,6 +617,26 @@ export function Settings({
           ) : null}
         </View>
 
+        {deleteAt !== null ? (
+          <Section title="Account deletion" palette={palette}>
+            <Row
+              title={`Deletion on ${formatLongDay(deleteAt)}`}
+              icon="clock"
+              detail={RECOVER_LINE}
+              palette={palette}
+            />
+            <View style={styles.rowPad}>
+              {recoverError ? <Banner>{recoverError}</Banner> : null}
+              <Button
+                label="Recover account"
+                busyLabel="Recovering…"
+                busy={recovering}
+                onPress={recover}
+              />
+            </View>
+          </Section>
+        ) : null}
+
         <Section title="Appearance" palette={palette}>
           <Appearance palette={palette} />
         </Section>
@@ -687,7 +723,16 @@ export function Settings({
 
         {space === 'main' ? (
           <Section title="Backup" palette={palette}>
-            <Backup session={session} palette={palette} onBackedUp={onBackedUp} />
+            {deleteAt === null ? (
+              <Backup session={session} palette={palette} onBackedUp={onBackedUp} />
+            ) : (
+              <Row
+                title="Back up new photos"
+                icon="upload"
+                detail="Paused while your account is being deleted."
+                palette={palette}
+              />
+            )}
           </Section>
         ) : null}
 
@@ -771,15 +816,17 @@ export function Settings({
             void forgetAccount();
           }}
         />
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => {
-            setDeleting(true);
-          }}
-          style={styles.deleteAccount}
-        >
-          <Text style={[styles.endText, { color: palette.error }]}>Delete account</Text>
-        </Pressable>
+        {deleteAt === null ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => {
+              setDeleting(true);
+            }}
+            style={styles.deleteAccount}
+          >
+            <Text style={[styles.endText, { color: palette.error }]}>Delete account</Text>
+          </Pressable>
+        ) : null}
       </ScrollView>
       {askingPassword ? (
         <PasswordSheet

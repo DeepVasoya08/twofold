@@ -13,6 +13,7 @@ import { LogoMark } from '../ui/brand';
 import { Icon } from '../ui/icons';
 import type { IconName } from '../ui/icons';
 import { usePalette } from '../ui/theme';
+import { DeletionBanner } from './DeletionBanner';
 
 /** Opens search; the Photos tab's search field opens it. */
 export const OpenSearch = createContext<(() => void) | null>(null);
@@ -111,6 +112,7 @@ export function AppHeader({
           )}
         </Pressable>
       </View>
+      <DeletionBanner />
       {search ? <SearchField row={search} /> : null}
     </View>
   );
