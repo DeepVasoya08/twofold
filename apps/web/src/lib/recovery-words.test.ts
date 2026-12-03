@@ -1,12 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  emptyWords,
-  filledCount,
-  firstUnknown,
-  isRecoveryWord,
-  placeWords,
-} from './recovery-words';
+import { emptyWords, filledCount, placeWords } from './recovery-words';
 
 const KEY = 'legal winner thank year wave sausage worth useful legal winner thank yellow';
 
@@ -54,26 +48,5 @@ describe('placeWords', () => {
     const { words, focus } = placeWords(emptyWords(), 2, ' ');
     expect(words[2]).toBe('');
     expect(focus).toBeNull();
-  });
-});
-
-describe('isRecoveryWord', () => {
-  it('knows the words a recovery key is made of, and nothing else', () => {
-    expect(isRecoveryWord('legal')).toBe(true);
-    expect(isRecoveryWord('legall')).toBe(false);
-    expect(isRecoveryWord('')).toBe(false);
-  });
-});
-
-describe('firstUnknown', () => {
-  const words = ['legal', 'winnr', '', 'yeer', ...Array.from({ length: 8 }, () => '')];
-
-  it('finds the first misspelt word', () => {
-    expect(firstUnknown(words, null)).toBe(1);
-  });
-
-  it('leaves the word being typed alone until it is finished', () => {
-    expect(firstUnknown(words, 1)).toBe(3);
-    expect(firstUnknown(['legal', ...Array.from({ length: 11 }, () => '')], null)).toBeNull();
   });
 });

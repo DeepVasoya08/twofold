@@ -55,6 +55,11 @@ interface AccountValue {
   completeSignUp: () => Promise<void>;
   logIn: (email: string, password: string) => Promise<void>;
   unlock: (password: string) => Promise<void>;
+  /**
+   * Checks the recovery key and starts a reset of the main password: new recovery words
+   * wait in `pendingKeyChange` (kind `recover`), and completeKeyChange makes the reset once
+   * they're saved, opening the library. Nothing changes until then.
+   */
   recover: (email: string, words: string, newPassword: string) => Promise<void>;
   lock: () => void;
   logOut: () => Promise<void>;
@@ -150,6 +155,8 @@ export function AccountProvider({
   const [generation, setGeneration] = useState(0);
   const [pendingSignUp, setPendingSignUp] = useState<PendingSignUp | null>(null);
   const [pendingKeyChange, setPendingKeyChange] = useState<PendingKeyChange | null>(null);
+  // A reset with the recovery key, waiting for its new words to be saved.
+  const [pendingRecovery, setPendingRecovery] = useState<ops.PendingRecovery | null>(null);
   const toast = useToast();
   /**
    * Bumped when someone locks or signs out. Password hashing runs in a Web Worker, so the
@@ -196,6 +203,7 @@ export function AccountProvider({
     forgetNames();
     setGeneration((current) => current + 1);
     setPendingKeyChange(null);
+    setPendingRecovery(null);
     setState(next);
   }, []);
 
@@ -275,6 +283,7 @@ export function AccountProvider({
 
   const value = useMemo<AccountValue>(() => {
     const session = state.status === 'unlocked' ? state.session : null;
+    const waitingChange = pendingRecovery?.change ?? pendingKeyChange;
     const account = accountOf(state);
     const requireSession = (): Session => {
       if (!session) throw new FormError('Unlock Arcafold first.');
@@ -319,8 +328,12 @@ export function AccountProvider({
             return ops.unlock(fresh, password);
           }),
         ),
-      recover: (email, words, newPassword) =>
-        openFrom(() => ops.recover(email, words, newPassword)),
+      recover: async (email, words, newPassword) => {
+        const dropped = keysDropped.current;
+        const pending = await ops.prepareRecovery(email, words, newPassword);
+        if (keysDropped.current !== dropped) throw new FormError(SIGNED_OUT_MEANWHILE);
+        setPendingRecovery(pending);
+      },
       lock: () => {
         if (!account) return;
         dropKeys({ status: 'locked', account });
@@ -329,8 +342,8 @@ export function AccountProvider({
         dropKeys({ status: 'signed-out' });
         await api.logOut().catch(() => undefined);
       },
-      pendingKeyChange: pendingKeyChange
-        ? { kind: pendingKeyChange.kind, recoveryWords: pendingKeyChange.recoveryWords }
+      pendingKeyChange: waitingChange
+        ? { kind: waitingChange.kind, recoveryWords: waitingChange.recoveryWords }
         : null,
       prepareKeyChange: (current, next) =>
         guard(async () => {
@@ -340,6 +353,12 @@ export function AccountProvider({
         }),
       completeKeyChange: () =>
         guard(async () => {
+          if (pendingRecovery) {
+            const pending = pendingRecovery;
+            await openFrom(() => ops.completeKeyChange(pending.session, pending.change));
+            setPendingRecovery((current) => (current === pending ? null : current));
+            return;
+          }
           if (!pendingKeyChange) throw new FormError(START_AGAIN);
           const pending = pendingKeyChange;
           await update(() => ops.completeKeyChange(requireSession(), pending));
@@ -393,7 +412,17 @@ export function AccountProvider({
           );
         }),
     };
-  }, [state, generation, pendingSignUp, pendingKeyChange, open, openFrom, dropKeys, guard]);
+  }, [
+    state,
+    generation,
+    pendingSignUp,
+    pendingKeyChange,
+    pendingRecovery,
+    open,
+    openFrom,
+    dropKeys,
+    guard,
+  ]);
 
   return <AccountContext value={value}>{children}</AccountContext>;
 }

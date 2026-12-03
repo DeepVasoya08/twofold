@@ -368,8 +368,8 @@ to save the search again.
   library request, with a note to unlock again.
 - `/recover` takes the recovery key in 12 numbered boxes (`RecoveryWordsField`). A space
   moves on to the next box, a whole key pasted into any box fills all twelve, and Backspace
-  in an empty box goes back one. A finished word that isn't in the recovery wordlist is
-  marked straight away, before anything is sent.
+  in an empty box goes back one. It never points at a wrong word: a wrong key is refused as
+  a whole.
 - The sidebar's storage limit is asked for again whenever the plan changes, so a plan bought
   right after sign-up shows at once, without locking and unlocking.
 - Password hashing runs in a Web Worker, so spinners keep moving and the page stays usable

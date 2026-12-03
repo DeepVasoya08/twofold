@@ -27,10 +27,16 @@ const CHANGES = {
       'These 12 words replace your old recovery key, which stops working once you continue.',
     done: 'New recovery key saved',
   },
+  recover: {
+    subtitle:
+      'Your new password comes with a new recovery key. Save these 12 words: the ones you just entered stop working once you continue.',
+    done: 'Password reset. Welcome back.',
+  },
 } as const;
 
 /**
- * Step 2 of sign-up, or the new words for a new main password or recovery key from Settings.
+ * Step 2 of sign-up, the new words for a new main password or recovery key from Settings, or
+ * the new words for a password reset with the recovery key (/recover).
  * The words are made on this device and are never sent anywhere; only a slot sealed with them
  * is.
  */
@@ -78,12 +84,13 @@ export function RecoveryKey() {
       setError(WAIT_FOR_TRANSFERS);
       return;
     }
-    const { done } = CHANGES[pendingKeyChange.kind];
+    const { kind } = pendingKeyChange;
+    const { done } = CHANGES[kind];
     void run(completeKeyChange).then((ok) => {
       if (!ok) return;
       toast.show(done);
       // In place of this screen: its words are no use any more.
-      navigate(paths.settings, { replace: true });
+      navigate(kind === 'recover' ? paths.gallery : paths.settings, { replace: true });
     });
   };
 

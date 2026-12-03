@@ -4,18 +4,16 @@ import type { SubmitEvent } from 'react';
 import { useAccount } from '../app/account';
 import { Link, useRouter } from '../app/router';
 import { paths } from '../app/routes';
-import { useToast } from '../app/toast';
 import { useSubmit } from '../app/use-submit';
 import { AuthLayout } from '../components/AuthLayout';
 import { PasswordField, TextField } from '../components/Field';
 import { FormAlert } from '../components/FormAlert';
 import { RecoveryWordsField } from '../components/RecoveryWordsField';
-import { RECOVERY_WORDS, emptyWords, filledCount, firstUnknown } from '../lib/recovery-words';
+import { RECOVERY_WORDS, emptyWords, filledCount } from '../lib/recovery-words';
 import { MIN_PASSWORD_LENGTH, isValidEmail } from '@arcafold/core/password';
 
 export function Recover() {
   const { navigate } = useRouter();
-  const toast = useToast();
   const { recover } = useAccount();
   const { busy, error, setError, run } = useSubmit();
   const [email, setEmail] = useState('');
@@ -24,7 +22,6 @@ export function Recover() {
   const [submitted, setSubmitted] = useState(false);
 
   const wordCount = filledCount(words);
-  const wordsReady = wordCount === RECOVERY_WORDS && firstUnknown(words, null) === null;
   const errors = {
     email: submitted && !isValidEmail(email) ? 'Enter a valid email address.' : null,
     words:
@@ -40,13 +37,17 @@ export function Recover() {
   const onSubmit = (event: SubmitEvent) => {
     event.preventDefault();
     setSubmitted(true);
-    if (busy || !isValidEmail(email) || !wordsReady || password.length < MIN_PASSWORD_LENGTH) {
+    if (
+      busy ||
+      !isValidEmail(email) ||
+      wordCount !== RECOVERY_WORDS ||
+      password.length < MIN_PASSWORD_LENGTH
+    ) {
       return;
     }
+    // The reset is made once the new words are saved, on the next screen.
     void run(() => recover(email.trim(), words.join(' '), password)).then((ok) => {
-      if (!ok) return;
-      toast.show('Password reset. Welcome back.');
-      navigate(paths.gallery);
+      if (ok) navigate(paths.recoveryKey);
     });
   };
 

@@ -1,18 +1,9 @@
-import { WORDLIST } from '@arcafold/crypto/wordlist';
-
 /** A recovery key is always 12 words. */
 export const RECOVERY_WORDS = 12;
-
-const KNOWN = new Set(WORDLIST);
 
 /** Twelve empty boxes. */
 export function emptyWords(): string[] {
   return Array.from({ length: RECOVERY_WORDS }, () => '');
-}
-
-/** Whether a finished word is one a recovery key can hold (empty counts as not yet typed). */
-export function isRecoveryWord(word: string): boolean {
-  return KNOWN.has(word);
 }
 
 export interface Placed {
@@ -52,12 +43,4 @@ export function placeWords(current: readonly string[], index: number, text: stri
 /** How many boxes have a word in them. */
 export function filledCount(words: readonly string[]): number {
   return words.filter((word) => word !== '').length;
-}
-
-/** The first box whose word isn't a recovery word, ignoring the one being typed in. */
-export function firstUnknown(words: readonly string[], typing: number | null): number | null {
-  const index = words.findIndex(
-    (word, at) => at !== typing && word !== '' && !isRecoveryWord(word),
-  );
-  return index === -1 ? null : index;
 }

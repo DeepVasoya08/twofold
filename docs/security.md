@@ -88,8 +88,11 @@ main library to a new random space id (`withNewSpaceId` in `packages/crypto/src/
 2. A main password change always comes with **new recovery words**, shown before anything
    changes: slot 1 has to be sealed again to follow the new id, which takes a recovery key,
    and asking for the old words would mean everyone needs them at hand. A new recovery key
-   on its own needs the main password, for the same reason. Recovering seals slot 1 again
-   with the same key, so the words that were just used keep working.
+   on its own needs the main password, for the same reason. Recovering (/recover) also
+   comes with new words, shown before anything changes: the words that were just typed in
+   may have been seen, so they stop working once the new ones are saved. Leaving before then
+   changes nothing. The recovery screen never says which word is wrong; a wrong key is
+   refused as a whole.
 3. `PUT /api/account/keyring` carries the move (`move: { from, to }`, both space tokens).
    In one D1 batch the server replaces the keyring, signs out the account's other devices,
    moves every row kept under the old tag to the new one (`apps/api/src/space-move.ts`;

@@ -1,14 +1,15 @@
-import { useRef, useState } from 'react';
+import { useRef } from 'react';
 import type { KeyboardEvent } from 'react';
 
 import { NEVER_SAVE } from './Field';
-import { RECOVERY_WORDS, filledCount, firstUnknown, placeWords } from '../lib/recovery-words';
+import { RECOVERY_WORDS, filledCount, placeWords } from '../lib/recovery-words';
 
 import './recovery-words-field.css';
 
 /**
  * Twelve numbered boxes for a recovery key, one word each. Pasting the whole key anywhere
- * fills them all, and a space moves on to the next box, so nobody has to mind the spacing.
+ * fills them all, and a space moves on to the next box, so nobody has to mind the
+ * spacing. It never says which word is wrong: a wrong key is only ever refused as a whole.
  */
 export function RecoveryWordsField({
   words,
@@ -21,14 +22,8 @@ export function RecoveryWordsField({
   error: string | null;
 }) {
   const boxes = useRef<(HTMLInputElement | null)[]>([]);
-  const [typing, setTyping] = useState<number | null>(null);
-  const unknown = firstUnknown(words, typing);
-  const note =
-    error ??
-    (unknown === null
-      ? `${String(filledCount(words))} of ${String(RECOVERY_WORDS)} words`
-      : `Word ${String(unknown + 1)} isn’t a recovery key word. Check its spelling.`);
-  const invalid = error !== null || unknown !== null;
+  const note = error ?? `${String(filledCount(words))} of ${String(RECOVERY_WORDS)} words`;
+  const invalid = error !== null;
 
   const focusBox = (index: number) => {
     const box = boxes.current[index];
@@ -63,19 +58,13 @@ export function RecoveryWordsField({
               className="recovery-words__input"
               type="text"
               aria-label={`Word ${String(index + 1)}`}
-              aria-invalid={(error !== null && word === '') || index === unknown ? true : undefined}
+              aria-invalid={error !== null && word === '' ? true : undefined}
               autoCapitalize="off"
               autoCorrect="off"
               spellCheck={false}
               enterKeyHint={index === RECOVERY_WORDS - 1 ? 'done' : 'next'}
               {...NEVER_SAVE}
               value={word}
-              onFocus={() => {
-                setTyping(index);
-              }}
-              onBlur={() => {
-                setTyping(null);
-              }}
               onKeyDown={onKeyDown(index)}
               onChange={(event) => {
                 const placed = placeWords(words, index, event.currentTarget.value);

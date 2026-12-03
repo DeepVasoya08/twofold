@@ -147,6 +147,13 @@ async function changeMainPassword(session: Session, current: string, next: strin
   return { pending, session: await ops.completeKeyChange(session, pending) };
 }
 
+/** Resets the main password the way /recover does: check the words, save new ones, complete. */
+async function recover(email: string, words: string, password: string) {
+  const { session, change } = await ops.prepareRecovery(email, words, password);
+  const recovered = await ops.completeKeyChange(session, change);
+  return Object.assign(recovered, { words: change.recoveryWords.join(' ') });
+}
+
 async function otherWords(): Promise<string> {
   return (await recoveryKeyToWords(await generateRecoveryKey())).join(' ');
 }
@@ -290,11 +297,11 @@ describe('main password and recovery', { timeout: 30_000 }, () => {
     expect((await ops.unlock(current(), 'new main one')).opened.slot).toBe(0);
     await expect(ops.unlock(current(), MAIN)).rejects.toThrow();
     // The old words stop working and the new ones open the library.
-    await expect(ops.recover(EMAIL, words, 'another one entirely')).rejects.toThrow(
+    await expect(recover(EMAIL, words, 'another one entirely')).rejects.toThrow(
       /doesn’t match this account/,
     );
     expect(current().keyring.slots[2]).toBe(before.keyring.slots[2]);
-    const recovered = await ops.recover(EMAIL, pending.recoveryWords.join(' '), 'another one');
+    const recovered = await recover(EMAIL, pending.recoveryWords.join(' '), 'another one');
     expect(recovered.opened.space.spaceKey).toEqual(session.opened.space.spaceKey);
   });
 
@@ -322,7 +329,7 @@ describe('main password and recovery', { timeout: 30_000 }, () => {
     await ops.setPrivatePassword(session, null, PRIVATE);
     const privateSlot = current().keyring.slots[2];
 
-    const recovered = await ops.recover(EMAIL, words.toUpperCase(), 'brand new main password');
+    const recovered = await recover(EMAIL, words.toUpperCase(), 'brand new main password');
     expect(recovered.opened.slot).toBe(0);
     expect(recovered.opened.space.spaceKey).toEqual(session.opened.space.spaceKey);
     expect(server.moves.at(-1)).toEqual({ from: tokenOf(session), to: tokenOf(recovered) });
@@ -331,23 +338,40 @@ describe('main password and recovery', { timeout: 30_000 }, () => {
     expect((await ops.unlock(current(), 'brand new main password')).opened.slot).toBe(0);
     expect((await ops.unlock(current(), PRIVATE)).opened.slot).toBe(2);
     await expect(ops.unlock(current(), MAIN)).rejects.toThrow();
-    // The same words follow the library to its new id.
-    const again = await ops.recover(EMAIL, words, 'yet another password');
+    // The words typed in stop working; the new ones follow the library to its new id.
+    await expect(recover(EMAIL, words, 'yet another password')).rejects.toThrow(
+      /doesn’t match this account/,
+    );
+    const again = await recover(EMAIL, recovered.words, 'yet another password');
     expect(again.opened.space.spaceKey).toEqual(session.opened.space.spaceKey);
     expect(server.moves.at(-1)?.from).toBe(tokenOf(recovered));
+  });
+
+  it('changes nothing until the new words from a recovery are saved', async () => {
+    const { words } = await signUp();
+    const before = current().keyring;
+    const pending = await ops.prepareRecovery(EMAIL, words, 'brand new main password');
+    expect(pending.change.kind).toBe('recover');
+    expect(pending.change.recoveryWords).toHaveLength(12);
+    expect(pending.change.recoveryWords.join(' ')).not.toBe(words);
+    // Walking away from the words screen leaves the old password and words working.
+    expect(server.moves).toEqual([]);
+    expect(current().keyring).toEqual(before);
+    expect((await ops.unlock(current(), MAIN)).opened.slot).toBe(0);
+    expect((await recover(EMAIL, words, 'brand new main password')).opened.slot).toBe(0);
   });
 
   it('refuses a mistyped or wrong recovery key', async () => {
     const { words } = await signUp();
     const list = words.split(' ');
     const swapped = [list[1], list[0], ...list.slice(2)].join(' ');
-    await expect(ops.recover(EMAIL, 'not twelve words', 'new password here')).rejects.toThrow(
+    await expect(recover(EMAIL, 'not twelve words', 'new password here')).rejects.toThrow(
       /aren’t a recovery key/,
     );
     if (swapped !== words) {
-      await expect(ops.recover(EMAIL, swapped, 'new password here')).rejects.toThrow();
+      await expect(recover(EMAIL, swapped, 'new password here')).rejects.toThrow();
     }
-    await expect(ops.recover(EMAIL, await otherWords(), 'new password here')).rejects.toThrow(
+    await expect(recover(EMAIL, await otherWords(), 'new password here')).rejects.toThrow(
       /doesn’t match this account/,
     );
     expect(server.moves).toEqual([]);
@@ -368,12 +392,8 @@ describe('main password and recovery', { timeout: 30_000 }, () => {
     expect((await ops.unlock(current(), MAIN)).opened.space.spaceId).toEqual(
       changed.opened.space.spaceId,
     );
-    await expect(ops.recover(EMAIL, words, 'new password here')).rejects.toThrow();
-    const recovered = await ops.recover(
-      EMAIL,
-      pending.recoveryWords.join(' '),
-      'new password here',
-    );
+    await expect(recover(EMAIL, words, 'new password here')).rejects.toThrow();
+    const recovered = await recover(EMAIL, pending.recoveryWords.join(' '), 'new password here');
     expect(recovered.opened.slot).toBe(0);
   });
 
@@ -403,7 +423,7 @@ describe('main password and recovery', { timeout: 30_000 }, () => {
     expect((await ops.unlock(current(), PRIVATE)).opened.space.spaceId).toEqual(
       inside.opened.space.spaceId,
     );
-    const recovered = await ops.recover(EMAIL, pending.recoveryWords.join(' '), 'another one');
+    const recovered = await recover(EMAIL, pending.recoveryWords.join(' '), 'another one');
     expect(recovered.opened.space.spaceKey).toEqual(session.opened.space.spaceKey);
   });
 

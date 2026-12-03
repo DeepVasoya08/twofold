@@ -256,6 +256,7 @@ export function App() {
     space,
     signingUp: pendingSignUp !== null,
     changingKeys: pendingKeyChange !== null,
+    recovering: pendingKeyChange?.kind === 'recover',
     search,
   });
   if (redirect) return <Redirect to={redirect} />;
