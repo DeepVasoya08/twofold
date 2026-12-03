@@ -14,6 +14,7 @@ export function testAccount(privateSlot = filler('C', 118)): AccountResponse {
     email: 'sam@example.com',
     name: 'Sam',
     version: 1,
+    deleteAt: null,
     keyring: {
       salt: filler('S', 22),
       kdf: { opsLimit: 3, memLimit: 64 * 1024 * 1024 },

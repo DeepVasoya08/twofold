@@ -152,3 +152,56 @@ function parseUploader(text: string): { a: string; t: number } | null {
   }
   return null;
 }
+
+/** The account that uploaded a photo, from its sealed link, or null if it has none. */
+export async function uploaderOf(
+  key: OwnerLinkKey,
+  blob: string,
+  sealed: string | null,
+): Promise<string | null> {
+  if (sealed === null) return null;
+  const opened = await openOwnerLink(key, photoContext(blob), sealed);
+  return (opened ? parseUploader(opened) : null)?.a ?? null;
+}
+
+/**
+ * When a space closes, while its owner's account waits to be deleted, sealed so a copy of the
+ * database can't match spaces to accounts by the date. Like a space link, it moves with its
+ * space, so it isn't bound to the space's tag.
+ */
+const CLOSING_CONTEXT = 'space closing';
+
+export function sealClosing(key: OwnerLinkKey, at: number): Promise<string> {
+  return sealOwnerLink(key, CLOSING_CONTEXT, String(at));
+}
+
+export async function openClosing(key: OwnerLinkKey, sealed: string): Promise<number | null> {
+  const opened = await openOwnerLink(key, CLOSING_CONTEXT, sealed);
+  const at = opened === null ? NaN : Number(opened);
+  return Number.isFinite(at) ? at : null;
+}
+
+/** The member token hashes an account joined, sealed for that account. */
+const joinedContext = (accountId: string) => `joined:${accountId}`;
+
+export function sealJoined(
+  key: OwnerLinkKey,
+  accountId: string,
+  hashes: readonly string[],
+): Promise<string> {
+  return sealOwnerLink(key, joinedContext(accountId), JSON.stringify(hashes));
+}
+
+export async function openJoined(
+  key: OwnerLinkKey,
+  accountId: string,
+  sealed: string,
+): Promise<string[]> {
+  const opened = await openOwnerLink(key, joinedContext(accountId), sealed);
+  try {
+    const value: unknown = opened === null ? [] : JSON.parse(opened);
+    return Array.isArray(value) ? value.filter((item) => typeof item === 'string') : [];
+  } catch {
+    return [];
+  }
+}

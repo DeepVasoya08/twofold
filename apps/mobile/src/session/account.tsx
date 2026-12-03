@@ -23,7 +23,6 @@ import {
   restoreSessionCookie,
 } from '@arcafold/core/api';
 import { FormError } from '@arcafold/core/errors';
-import { leaveAll } from '@arcafold/core/sharing';
 import { turnOffUploadOnly } from '@arcafold/core/upload/upload-only';
 
 import {
@@ -403,7 +402,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       },
       deleteAccount: async (password) => {
         if (state.status !== 'unlocked') throw new FormError('Unlock Arcafold first.');
-        await ops.deleteAccount(state.session, password, leaveAll);
+        await ops.deleteAccount(state.session, password);
         // The account is gone, so nothing here may keep using it: no backup, no fingerprint
         // unlock, no remembered email or session.
         stopBackupRun();

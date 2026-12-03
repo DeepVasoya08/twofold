@@ -1,5 +1,6 @@
 import { app } from './app';
 import { serveAppShell } from './app-shell';
+import { eraseDueAccounts } from './account-deletion';
 import { runBillingSweep } from './billing-sweep';
 import type { Env } from './env';
 import { plainHttpOutsideDev } from './https';
@@ -23,8 +24,12 @@ export default {
     }
     return serveAppShell(request, env.ASSETS);
   },
-  /** The hourly cron trigger (wrangler.jsonc): billing emails and the over-limit clock. */
+  /**
+   * The hourly cron trigger (wrangler.jsonc): billing emails, the over-limit clock, and
+   * erasing accounts whose 7 days are up.
+   */
   scheduled(_controller, env, ctx) {
-    ctx.waitUntil(runBillingSweep(env, Date.now()));
+    const now = Date.now();
+    ctx.waitUntil(Promise.allSettled([runBillingSweep(env, now), eraseDueAccounts(env, now)]));
   },
 } satisfies ExportedHandler<WorkerEnv>;

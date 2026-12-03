@@ -47,6 +47,7 @@ describe('POST /api/auth/signup', () => {
       keyring,
       emailVerified: false,
       mustVerifyEmail: false,
+      deleteAt: null,
     });
     expect(res.headers.get('set-cookie')).toMatch(
       /^__Host-arcafold_session=[\w-]{43}; Max-Age=2592000; Path=\/; HttpOnly; Secure; SameSite=Strict$/,
@@ -172,6 +173,7 @@ describe('POST /api/auth/login', () => {
       smartFeatures: null,
       emailVerified: false,
       mustVerifyEmail: false,
+      deleteAt: null,
       version,
       keyring,
     });

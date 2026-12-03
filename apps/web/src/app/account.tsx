@@ -19,7 +19,6 @@ import type { Person } from '../mock/data';
 import { FormError } from '@arcafold/core/errors';
 
 import * as ops from '@arcafold/core/account';
-import { leaveAll } from '@arcafold/core/sharing';
 import type { PendingKeyChange, PendingSignUp, Session, Space } from '@arcafold/core/account';
 
 import { forgetNames } from './addresses';
@@ -390,7 +389,7 @@ export function AccountProvider({
         }),
       deleteAccount: (password) =>
         guard(async () => {
-          await ops.deleteAccount(requireSession(), password, leaveAll);
+          await ops.deleteAccount(requireSession(), password);
           dropKeys({ status: 'signed-out' });
         }),
       mustVerifyEmail: account?.mustVerifyEmail ?? false,

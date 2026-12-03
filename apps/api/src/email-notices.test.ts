@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import type { AccountResponse, SignUpTicketResponse } from '@arcafold/types';
 
+import { DELETE_WAIT_MS, eraseDueAccounts } from './account-deletion';
 import type { Env } from './env';
 import { emailInUseMail, mailTime, maskEmail, newSignInMail } from './mail-templates';
 import { describePlace } from './request-info';
@@ -177,12 +178,20 @@ describe('new sign-in emails', () => {
 });
 
 describe('deleting the account', () => {
-  it('confirms by email once it’s gone', async () => {
+  it('says when it will go, then confirms once it’s gone', async () => {
     const res = await client.request('DELETE', '/account', { loginKey: toBase64Url(keys[0]) });
-    expect(res.status).toBe(204);
+    expect(res.status).toBe(200);
+    const scheduled = mailbox.sent.at(-1);
+    expect(scheduled).toMatchObject({
+      to: EMAIL,
+      subject: 'Your Arcafold account will be deleted',
+    });
+    expect(scheduled?.text).toContain('Recover account');
+    expect(scheduled?.text).not.toContain('http');
+    await eraseDueAccounts(env, Date.now() + DELETE_WAIT_MS);
     expect(mailbox.sent.at(-1)).toMatchObject({
       to: EMAIL,
-      subject: 'Your Arcafold account was deleted',
+      subject: 'Your Arcafold account has been deleted',
     });
   });
 

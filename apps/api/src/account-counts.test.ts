@@ -6,6 +6,7 @@ import { SPACE_HEADER } from '@arcafold/types';
 import type { AccountStorage } from '@arcafold/types';
 
 import { countersOf } from './account-counts';
+import { DELETE_WAIT_MS, eraseDueAccounts } from './account-deletion';
 import type { Env } from './env';
 import { createTestCounters } from './test/counters';
 import type { TestCounters } from './test/counters';
@@ -213,7 +214,10 @@ describe('account totals and counts', () => {
     expect((await sam.request('GET', `/invites/join/${wrongCode()}`)).status).toBe(404);
     expect(counters.kept(id).size).toBeGreaterThan(0);
     const res = await sam.request('DELETE', '/account', { loginKey: toBase64Url(loginKey) });
-    expect(res.status).toBe(204);
+    expect(res.status).toBe(200);
+    // Kept while it can still be recovered; gone once it's erased.
+    expect(counters.kept(id).size).toBeGreaterThan(0);
+    await eraseDueAccounts(env, Date.now() + DELETE_WAIT_MS);
     expect(counters.kept(id)).toEqual(new Map());
   });
 });
