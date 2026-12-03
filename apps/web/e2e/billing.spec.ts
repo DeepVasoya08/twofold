@@ -211,6 +211,13 @@ test('buying a plan opens the payment page in a new tab, then shows the plan, pa
   await expect(invoice).toContainText('ARC-2026-00001');
   await expect(invoice).toContainText('Arcafold Plus plan, monthly');
   await expect(invoice).toContainText('₹119');
+  await expect(invoice).toContainText('Amount in words: Rupees One Hundred Nineteen only');
+  // Arcafold isn't registered under GST, so the invoice charges none and says so.
+  await expect(invoice).toContainText('Not registered under GST. No GST has been charged');
+  // Only Arcafold and its support address, never the operator's own name or email.
+  await expect(invoice).toContainText('Questions about this invoice: support@arcafold.com');
+  await expect(invoice).not.toContainText('Vasoya');
+  await expect(invoice).not.toContainText('gmail.com');
   await expect(page.getByRole('button', { name: 'Print or save as PDF' })).toBeVisible();
   await page.getByRole('button', { name: 'Close' }).click();
 });
@@ -252,7 +259,7 @@ test('a plan is upgraded for the difference, cancelled, and kept from Plans', as
   await expect(page.getByRole('cell', { name: 'Upgrade to Pro' })).toBeVisible();
   await page.getByRole('button', { name: 'Invoice ARC-2026-00001' }).click();
   await expect(page.getByRole('article', { name: 'Invoice details' })).toContainText(
-    'upgrade for the rest of the billing period',
+    'The difference for the rest of the current billing period',
   );
 });
 

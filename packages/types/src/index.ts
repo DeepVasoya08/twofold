@@ -253,7 +253,7 @@ export const PLAN_PERIODS = ['monthly', 'yearly'] as const;
 export type PlanPeriod = (typeof PLAN_PERIODS)[number];
 
 /**
- * Each paid plan's price in paise (₹1 = 100 paise), GST included. A year costs 11 months.
+ * Each paid plan's price in paise (₹1 = 100 paise), the full amount paid (no GST is charged while Arcafold isn't registered). A year costs 11 months.
  * The server checks every payment against these, so a change here only reaches people who
  * buy or change plan afterwards (existing subscriptions keep the price they started on).
  */

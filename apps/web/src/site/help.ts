@@ -46,7 +46,7 @@ const WEB_ONLY: readonly WebHelpAnswer[] = [
     id: 'plan-prices',
     topic: 'storage',
     question: 'What do the plans cost?',
-    answer: `Free has 1 GB, about 250 photos. Plus has 50 GB for ${plus} a month, Pro 200 GB and Max 1 TB. Paying yearly gets you 12 months for the price of 11. Every feature is on every plan, and prices include GST.`,
+    answer: `Free has 1 GB, about 250 photos. Plus has 50 GB for ${plus} a month, Pro 200 GB and Max 1 TB. Paying yearly gets you 12 months for the price of 11. Every feature is on every plan, and the price shown is the full price: no GST or other charges are added.`,
     keywords: ['price', 'cost', 'plans', 'free', 'plus', 'pro', 'max', 'gst'],
     link: { label: 'Compare plans', to: `${paths.welcome}#pricing` },
   },

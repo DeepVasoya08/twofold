@@ -81,8 +81,9 @@ export function Terms() {
       <h2 id="plans">Plans and payments</h2>
       <ul>
         <li>
-          Paid plans are sold on the Arcafold website, in Indian rupees, with GST included in the
-          price shown. Payments are made through Razorpay.
+          Paid plans are sold on the Arcafold website, in Indian rupees. Arcafold is not registered
+          under GST, so no GST is charged: the price shown is the full price. Payments are made
+          through Razorpay.
         </li>
         <li>
           A plan renews automatically at the end of each month or year, at the price it started on,

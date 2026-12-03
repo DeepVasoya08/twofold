@@ -1,72 +1,132 @@
 import { useMe } from '../app/account';
-import { legalDetails } from '../legal/details';
-import { PLAN_NAMES, formatAmount, formatDay } from '../lib/billing';
+import { PLAN_NAMES, formatAmount, formatDay, rupeesInWords, storageLine } from '../lib/billing';
 import type { BillingPayment } from '@arcafold/types';
+import { LogoMark } from './Brand';
 
 import './invoice.css';
 
 /**
- * One payment's invoice, ready to print or save as a PDF from the browser's print window.
- * Everything on it is the account's own: never a space, so it says nothing about which spaces
- * exist.
+ * Arcafold isn't registered under GST (turnover under the threshold), so it charges none and
+ * says so. Registering would make this a tax invoice, with a GSTIN, SAC and the tax shown.
+ */
+/** Where questions about an invoice go: never a person's own address. */
+const SUPPORT_EMAIL = 'support@arcafold.com';
+
+export const GST_NOTE = 'Not registered under GST. No GST has been charged on this invoice.';
+
+/** What the payment was for, as the invoice's one line. */
+function lineFor(payment: BillingPayment): { title: string; detail: string } {
+  const plan = PLAN_NAMES[payment.plan];
+  const storage = storageLine(payment.plan);
+  if (payment.kind === 'upgrade') {
+    return {
+      title: `Arcafold ${plan} plan, upgrade`,
+      detail: `${storage} of encrypted storage. The difference for the rest of the current billing period.`,
+    };
+  }
+  return {
+    title: `Arcafold ${plan} plan, ${payment.period === 'monthly' ? 'monthly' : 'yearly'}`,
+    detail: `${storage} of encrypted storage, for one ${payment.period === 'monthly' ? 'month' : 'year'}.`,
+  };
+}
+
+/**
+ * One payment's invoice, laid out like a printed A4 invoice, ready to print or save as a PDF
+ * from the browser's print window. Everything on it is the account's own: never a space, so
+ * it says nothing about which spaces exist.
  */
 export function Invoice({ payment }: { payment: BillingPayment }) {
   const me = useMe();
-  const amount = formatAmount(payment.amount, payment.currency);
-  const line =
-    payment.kind === 'upgrade'
-      ? `Arcafold ${PLAN_NAMES[payment.plan]} plan, upgrade for the rest of the billing period`
-      : `Arcafold ${PLAN_NAMES[payment.plan]} plan, ${payment.period}`;
+  const money = (amount: number) => formatAmount(amount, payment.currency);
+  const total = payment.amount - payment.refunded;
+  const line = lineFor(payment);
   return (
     <div className="invoice">
       <article className="invoice__sheet" aria-label="Invoice details">
-        <header className="invoice__header">
-          <div>
-            <strong className="invoice__brand">Arcafold</strong>
-            <span>{legalDetails.operator}</span>
-            {legalDetails.contactEmail && <span>{legalDetails.contactEmail}</span>}
+        <header className="invoice__top">
+          <div className="invoice__brand">
+            <LogoMark size={28} />
+            <span>Arcafold</span>
           </div>
-          <dl className="invoice__meta">
-            <dt>Invoice</dt>
-            <dd>{payment.invoiceNumber}</dd>
-            <dt>Date</dt>
-            <dd>{formatDay(payment.at)}</dd>
-          </dl>
+          <div className="invoice__title">
+            <h3>Invoice</h3>
+            <span className="invoice__paid">Paid</span>
+          </div>
         </header>
-        <section className="invoice__to">
-          <span className="invoice__label">Billed to</span>
-          <span>{me.name}</span>
-          <span>{me.email}</span>
+
+        <dl className="invoice__meta">
+          <div>
+            <dt>Invoice number</dt>
+            <dd>{payment.invoiceNumber}</dd>
+          </div>
+          <div>
+            <dt>Invoice date</dt>
+            <dd>{formatDay(payment.at)}</dd>
+          </div>
+          <div>
+            <dt>Paid through</dt>
+            <dd>Razorpay</dd>
+          </div>
+        </dl>
+
+        <section className="invoice__parties">
+          <div>
+            <span className="invoice__label">From</span>
+            <strong>Arcafold</strong>
+            <span>arcafold.com</span>
+            <span>{SUPPORT_EMAIL}</span>
+          </div>
+          <div>
+            <span className="invoice__label">Billed to</span>
+            <strong>{me.name}</strong>
+            <span>{me.email}</span>
+          </div>
         </section>
+
         <table className="invoice__lines">
           <thead>
             <tr>
               <th scope="col">Description</th>
+              <th scope="col">Qty</th>
               <th scope="col">Amount</th>
             </tr>
           </thead>
           <tbody>
             <tr>
-              <td>{line}</td>
-              <td>{amount}</td>
+              <td>
+                <strong>{line.title}</strong>
+                <span className="invoice__detail">{line.detail}</span>
+              </td>
+              <td>1</td>
+              <td>{money(payment.amount)}</td>
             </tr>
-            {payment.refunded > 0 && (
-              <tr>
-                <td>Refunded</td>
-                <td>−{formatAmount(payment.refunded, payment.currency)}</td>
-              </tr>
-            )}
           </tbody>
-          <tfoot>
-            <tr>
-              <th scope="row">Total paid</th>
-              <td>{formatAmount(payment.amount - payment.refunded, payment.currency)}</td>
-            </tr>
-          </tfoot>
         </table>
-        <p className="invoice__note">
-          Paid through Razorpay, payment reference {payment.id}. Prices include any taxes due.
-        </p>
+
+        <dl className="invoice__totals">
+          <dt>Subtotal</dt>
+          <dd>{money(payment.amount)}</dd>
+          <dt>GST</dt>
+          <dd>Not charged</dd>
+          {payment.refunded > 0 && (
+            <>
+              <dt>Refunded</dt>
+              <dd>−{money(payment.refunded)}</dd>
+            </>
+          )}
+          <dt className="invoice__total">Total paid</dt>
+          <dd className="invoice__total">{money(total)}</dd>
+        </dl>
+        {payment.currency === 'INR' && (
+          <p className="invoice__words">Amount in words: {rupeesInWords(total)}</p>
+        )}
+
+        <footer className="invoice__footer">
+          <p>{GST_NOTE}</p>
+          <p>Payment reference {payment.id}.</p>
+          <p>This is a computer-generated invoice and needs no signature.</p>
+          <p>Questions about this invoice: {SUPPORT_EMAIL}</p>
+        </footer>
       </article>
       <div className="dialog__actions invoice__actions">
         <button
