@@ -6,7 +6,7 @@ test.describe('without JavaScript, as a crawler sees it', () => {
   test('the landing page is prerendered with its tags', async ({ page }) => {
     await page.goto('/');
 
-    await expect(page).toHaveTitle('Arcafold · End-to-end encrypted photo library');
+    await expect(page).toHaveTitle('Private photo backup, end-to-end encrypted · Arcafold');
     await expect(page.getByRole('heading', { level: 1, name: /Your photos/ })).toBeVisible();
     await expect(
       page.getByRole('heading', { level: 2, name: 'One unlock screen. Two separate spaces.' }),
@@ -113,11 +113,30 @@ test('robots.txt and the sitemap list the public pages', async ({ request }) => 
   }
 });
 
+test('an address no screen has answers 404 and shows the not-found page', async ({
+  page,
+  request,
+}) => {
+  for (const path of ['/blog', '/pricing', '/photos/kyoto']) {
+    expect((await request.get(path)).status(), path).toBe(404);
+  }
+  // App screens still answer 200, so links and reloads keep working.
+  for (const path of ['/photos', '/settings/share', '/join']) {
+    expect((await request.get(path)).status(), path).toBe(200);
+  }
+
+  const response = await page.goto('/blog');
+  expect(response?.status()).toBe(404);
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'This page wandered off' }),
+  ).toBeVisible();
+});
+
 test('the help page says where plans are bought, and Plans asks to sign in first', async ({
   page,
 }) => {
   await page.goto('/help');
-  await expect(page).toHaveTitle('Help · Arcafold');
+  await expect(page).toHaveTitle('Help with storage, plans, passwords and sharing · Arcafold');
   await expect(page.getByRole('heading', { level: 1, name: 'How can we help?' })).toBeVisible();
   const more = page.locator('details').filter({ hasText: 'How do I get more storage?' });
   await more.getByText('How do I get more storage?').click();

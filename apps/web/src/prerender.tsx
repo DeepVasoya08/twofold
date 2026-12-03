@@ -33,7 +33,8 @@ export interface PrerenderedFile {
   content: string;
 }
 
-export function prerender(siteUrl: string, lastModified: string): PrerenderedFile[] {
+/** `builtOn` (YYYY-MM-DD) dates security.txt, which runs out a year after each deploy. */
+export function prerender(siteUrl: string, builtOn: string): PrerenderedFile[] {
   return [
     ...publicPages.map((page) => ({
       file: page.file,
@@ -42,7 +43,7 @@ export function prerender(siteUrl: string, lastModified: string): PrerenderedFil
         <MemoryRouter initialPath={page.path}>{screens[page.route]()}</MemoryRouter>,
       ),
     })),
-    { file: 'sitemap.xml', content: sitemapXml(publicPages, siteUrl, lastModified) },
+    { file: 'sitemap.xml', content: sitemapXml(publicPages, siteUrl) },
     { file: 'robots.txt', content: robotsTxt(siteUrl) },
     // Security reports go to the same address as other notices, once there is one.
     ...(legalDetails.contactEmail === null
@@ -50,7 +51,7 @@ export function prerender(siteUrl: string, lastModified: string): PrerenderedFil
       : [
           {
             file: SECURITY_TXT_PATH.slice(1),
-            content: securityTxt(siteUrl, legalDetails.contactEmail, lastModified),
+            content: securityTxt(siteUrl, legalDetails.contactEmail, builtOn),
           },
         ]),
   ];

@@ -19,9 +19,9 @@ export const publicPages: readonly PublicPage[] = [
   {
     route: 'welcome',
     path: paths.welcome,
-    title: 'Arcafold · End-to-end encrypted photo library',
+    title: 'Private photo backup, end-to-end encrypted · Arcafold',
     description:
-      'Back up and organize your photos with end-to-end encryption. A second password opens a separate private space, and sharing is on your terms.',
+      'Back up your photos in original quality with end-to-end encryption. No ads, no scanning. A second password opens a separate private space.',
     file: 'index.html',
   },
   {
@@ -43,7 +43,7 @@ export const publicPages: readonly PublicPage[] = [
   {
     route: 'help',
     path: paths.help,
-    title: 'Help · Arcafold',
+    title: 'Help with storage, plans, passwords and sharing · Arcafold',
     description:
       'Answers about Arcafold: getting more storage, plans and payments, invoices, privacy, passwords, recovery keys and sharing.',
     file: 'help.html',

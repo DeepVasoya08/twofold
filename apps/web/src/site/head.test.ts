@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
+import { PLAN_PRICES_INR } from '@arcafold/types';
+
 import { faq } from './faq';
 import { headTags, normalizeSiteUrl, robotsTxt, securityTxt, sitemapXml } from './head';
 import { publicPage, publicPages } from './pages';
@@ -39,13 +41,60 @@ describe('headTags', () => {
     const data = jsonLd(headTags(publicPage('welcome'), site));
     expect(data.map((item) => (item as { '@type': string })['@type'])).toEqual([
       'WebSite',
+      'Organization',
       'WebApplication',
       'FAQPage',
     ]);
-    const faqPage = data[2] as { mainEntity: { name: string }[] };
+    const faqPage = data[3] as { mainEntity: { name: string }[] };
     expect(faqPage.mainEntity.map((question) => question.name)).toEqual(
       faq.map((item) => item.question),
     );
+  });
+
+  it('names the organization with its logo and support address', () => {
+    const organization = jsonLd(headTags(publicPage('welcome'), site))[1];
+    expect(organization).toMatchObject({
+      '@type': 'Organization',
+      name: 'Arcafold',
+      url: 'https://photos.example.com/',
+      logo: 'https://photos.example.com/icon-512.png',
+      email: 'support@arcafold.com',
+    });
+  });
+
+  it('gives the plans’ prices in rupees from the shared price list', () => {
+    const app = jsonLd(headTags(publicPage('welcome'), site))[2] as {
+      offers: { name: string; price: string; priceCurrency: string }[];
+    };
+    expect(app.offers).toEqual([
+      { '@type': 'Offer', name: 'Free', price: '0', priceCurrency: 'INR' },
+      {
+        '@type': 'Offer',
+        name: 'Plus, monthly',
+        price: (PLAN_PRICES_INR.plus.monthly / 100).toFixed(2),
+        priceCurrency: 'INR',
+      },
+      {
+        '@type': 'Offer',
+        name: 'Pro, monthly',
+        price: (PLAN_PRICES_INR.pro.monthly / 100).toFixed(2),
+        priceCurrency: 'INR',
+      },
+      {
+        '@type': 'Offer',
+        name: 'Max, monthly',
+        price: (PLAN_PRICES_INR.max.monthly / 100).toFixed(2),
+        priceCurrency: 'INR',
+      },
+    ]);
+  });
+
+  it('leads search titles with what people search for, ahead of the name', () => {
+    for (const page of publicPages) {
+      expect(page.title.endsWith(' · Arcafold')).toBe(true);
+      expect(page.title.length).toBeLessThanOrEqual(60);
+      expect(page.description.length).toBeLessThanOrEqual(160);
+    }
   });
 
   it('escapes text so it cannot break out of attributes or the script element', () => {
@@ -76,11 +125,13 @@ describe('site URL', () => {
 
 describe('sitemap and robots.txt', () => {
   it('lists every public page', () => {
-    const xml = sitemapXml(publicPages, site, '2026-10-21');
+    const xml = sitemapXml(publicPages, site);
     expect(xml).toContain('<loc>https://photos.example.com/</loc>');
     expect(xml).toContain('<loc>https://photos.example.com/privacy</loc>');
     expect(xml).toContain('<loc>https://photos.example.com/terms</loc>');
-    expect(xml.match(/<lastmod>2026-10-21<\/lastmod>/g)).toHaveLength(publicPages.length);
+    expect(xml).toContain('<loc>https://photos.example.com/help</loc>');
+    // A build date isn't when a page changed, so the sitemap gives no date at all.
+    expect(xml).not.toContain('<lastmod>');
   });
 
   it('keeps crawlers out of the API and points them at the sitemap', () => {

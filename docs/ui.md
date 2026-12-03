@@ -593,9 +593,11 @@ photo for a moment, then fades. The maths is in `lib/zoom.ts`, the gestures in `
 - The three public pages share a header and footer (`components/SiteChrome.tsx`) and are
   prerendered after `vite build` by `scripts/prerender.mjs`, using a server build of
   `src/prerender.tsx`. Each gets its title, description, canonical link, Open Graph and
-  Twitter card tags, and JSON-LD (WebSite, WebApplication and FAQPage on the landing page),
-  from `site/pages.ts` and `site/head.ts`. The build also writes `sitemap.xml` and
-  `robots.txt`. `SITE_URL` sets the origin they use (see deployment.md).
+  Twitter card tags, and JSON-LD (WebSite, Organization, WebApplication with the plans'
+  rupee prices, and FAQPage on the landing page), from `site/pages.ts` and `site/head.ts`.
+  Titles lead with what people search for and end in " · Arcafold" (60 characters at most).
+  The build also writes `sitemap.xml` (no `<lastmod>`: a build date isn't when a page
+  changed) and `robots.txt`. `SITE_URL` sets the origin they use (see deployment.md).
 - When the app loads, public pages render straight away instead of waiting for the
   account check, so the prerendered page doesn't flash blank; the landing page then sends
   an unlocked account on to its photos. App screens are served from `app.html`, marked

@@ -15,12 +15,14 @@ everything from one origin, so there is no CORS and the CSP's `connect-src` need
 `'self'`, plus Google's Photos Picker hosts for Connect Google Photos.
 
 - **apps/web** — static SPA, served by the Worker through Workers Static Assets from
-  `apps/web/dist`. The public pages (`/`, `/privacy`, `/terms`) are prerendered at build
-  time into `index.html`, `privacy.html` and `terms.html`, with their own titles, link
+  `apps/web/dist`. The public pages (`/`, `/privacy`, `/terms`, `/help`) are prerendered at build
+  time into `index.html`, `privacy.html`, `terms.html` and `help.html`, with their own titles, link
   previews and structured data, plus `sitemap.xml` and `robots.txt` (see
   [ui.md](ui.md#landing-page-legal-pages-and-seo)). Any other path that isn't a file reaches
-  the Worker, which answers with the plain app shell, `app.html` (marked `noindex`); a
-  missing file (a path with an extension) gets a 404. Each deploy also serves the `/assets`
+  the Worker, which answers with the plain app shell, `app.html` (marked `noindex`): with a
+  200 when the path has the shape of an app screen (`packages/core/src/app-paths.ts`), and
+  with a 404 otherwise, so search engines don't keep made-up addresses as pages. A missing
+  file (a path with an extension) gets a plain 404. Each deploy also serves the `/assets`
   files of builds from the last 7 days, so tabs opened before it keep working, and an open
   tab offers a reload once a newer build is live (see
   [deployment.md](deployment.md)). Response headers for assets, the

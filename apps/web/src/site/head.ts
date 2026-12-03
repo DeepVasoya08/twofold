@@ -1,8 +1,17 @@
+import { PAID_PLAN_IDS, PLAN_PRICES_INR } from '@arcafold/types';
+
+import { PLAN_NAMES } from '../lib/billing';
 import { faq } from './faq';
 import type { PublicPage } from './pages';
 
 /** Where the site is served when SITE_URL isn't set at build time. */
 export const defaultSiteUrl = 'https://arcafold.deepvasoya08.workers.dev';
+
+/** The square app icon in public/, which search engines may show beside results. */
+export const logoImage = '/icon-512.png';
+
+/** The support address the site already shows in its footer. */
+const SUPPORT_EMAIL = 'support@arcafold.com';
 
 /** The social preview card in public/, rendered by scripts/render-images.mjs. */
 export const ogImage = { path: '/og-image.png', width: 1200, height: 630 };
@@ -43,6 +52,14 @@ function structuredData(page: PublicPage, origin: string): unknown[] {
     },
     {
       '@context': 'https://schema.org',
+      '@type': 'Organization',
+      name: 'Arcafold',
+      url,
+      logo: origin + logoImage,
+      email: SUPPORT_EMAIL,
+    },
+    {
+      '@context': 'https://schema.org',
       '@type': 'WebApplication',
       name: 'Arcafold',
       url,
@@ -50,6 +67,16 @@ function structuredData(page: PublicPage, origin: string): unknown[] {
       applicationCategory: 'MultimediaApplication',
       operatingSystem: 'Any (runs in a web browser)',
       image: origin + ogImage.path,
+      // The same prices the landing page shows, from the shared price list.
+      offers: [
+        { '@type': 'Offer', name: 'Free', price: '0', priceCurrency: 'INR' },
+        ...PAID_PLAN_IDS.map((plan) => ({
+          '@type': 'Offer',
+          name: `${PLAN_NAMES[plan]}, monthly`,
+          price: (PLAN_PRICES_INR[plan].monthly / 100).toFixed(2),
+          priceCurrency: 'INR',
+        })),
+      ],
     },
     {
       '@context': 'https://schema.org',
@@ -93,11 +120,14 @@ export function headTags(page: PublicPage, siteUrl: string): string {
   ].join('\n    ');
 }
 
-export function sitemapXml(pages: readonly PublicPage[], siteUrl: string, lastModified: string) {
+/**
+ * The public pages for search engines. It gives no <lastmod>: a build date on every page each
+ * deploy is wrong for most of them, and Google stops trusting a sitemap's dates once they are.
+ */
+export function sitemapXml(pages: readonly PublicPage[], siteUrl: string) {
   const origin = normalizeSiteUrl(siteUrl);
   const urls = pages.map(
-    (page) =>
-      `  <url>\n    <loc>${escapeAttribute(origin + page.path)}</loc>\n    <lastmod>${lastModified}</lastmod>\n  </url>`,
+    (page) => `  <url>\n    <loc>${escapeAttribute(origin + page.path)}</loc>\n  </url>`,
   );
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>\n`;
 }
