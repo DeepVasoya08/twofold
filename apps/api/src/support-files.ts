@@ -7,8 +7,13 @@ const EXTENSIONS: Record<SupportAttachmentType, string> = {
   'image/png': 'png',
   'image/jpeg': 'jpg',
   'image/webp': 'webp',
+  'image/heic': 'heic',
+  'image/heif': 'heif',
   'application/pdf': 'pdf',
 };
+
+/** The brands an HEIC or HEIF photo's "ftyp" box can open with. */
+const HEIF_BRANDS = new Set(['heic', 'heix', 'heim', 'heis', 'hevc', 'hevx', 'mif1', 'msf1']);
 
 function startsWith(bytes: Uint8Array, prefix: readonly number[], at = 0): boolean {
   return prefix.every((value, index) => bytes[at + index] === value);
@@ -25,6 +30,12 @@ export function looksLike(type: SupportAttachmentType, bytes: Uint8Array): boole
       return (
         startsWith(bytes, [0x52, 0x49, 0x46, 0x46]) &&
         startsWith(bytes, [0x57, 0x45, 0x42, 0x50], 8)
+      );
+    case 'image/heic':
+    case 'image/heif':
+      return (
+        startsWith(bytes, [0x66, 0x74, 0x79, 0x70], 4) &&
+        HEIF_BRANDS.has(String.fromCharCode(...bytes.subarray(8, 12)))
       );
     case 'application/pdf':
       return startsWith(bytes, [0x25, 0x50, 0x44, 0x46, 0x2d]);

@@ -14,7 +14,12 @@ import {
 import { supportApi } from '@arcafold/core/api';
 import { isValidEmail } from '@arcafold/core/password';
 import { searchAnswers } from '@arcafold/core/support/help';
-import { attachmentProblem, isAttachmentType, toBase64 } from '@arcafold/core/support/ticket';
+import {
+  attachmentProblem,
+  attachmentTypeOf,
+  isAttachmentType,
+  toBase64,
+} from '@arcafold/core/support/ticket';
 import { SUPPORT_LIMITS, SUPPORT_TOPICS, SUPPORT_TOPIC_NAMES } from '@arcafold/types';
 import type { SupportAttachment, SupportTicketSummary, SupportTopic } from '@arcafold/types';
 
@@ -233,12 +238,13 @@ function TicketForm({
         for (const file of picked) {
           // Android doesn't always say a file's size up front; its storage does.
           const size = file.size > 0 ? file.size : await PhotoPicker.sizeAsync(file.uri);
-          const problem = attachmentProblem({ type: file.type, size }, next);
+          const type = attachmentTypeOf(file);
+          const problem = attachmentProblem({ type, size }, next);
           if (problem) {
             setFileError(problem);
             break;
           }
-          next = [...next, { ...file, size }];
+          next = [...next, { ...file, type, size }];
         }
         setFiles(next);
       },

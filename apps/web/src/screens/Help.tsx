@@ -93,8 +93,10 @@ export function Help() {
               ))}
             </div>
             <p className="help__still">
-              Can’t find it? Open the closest answer and choose <strong>No</strong> under “Did this
-              fix it?”
+              Still stuck after reading the answers?{' '}
+              <Link to={paths.supportTicket()} className="help__link">
+                Raise a ticket
+              </Link>
             </p>
           </>
         )}

@@ -4,7 +4,12 @@ import type { SubmitEvent } from 'react';
 import { supportApi } from '@arcafold/core/api';
 import { isValidEmail } from '@arcafold/core/password';
 import { searchAnswers } from '@arcafold/core/support/help';
-import { attachmentProblem, isAttachmentType, toBase64 } from '@arcafold/core/support/ticket';
+import {
+  attachmentProblem,
+  attachmentTypeOf,
+  isAttachmentType,
+  toBase64,
+} from '@arcafold/core/support/ticket';
 import { SUPPORT_LIMITS, SUPPORT_TOPICS, SUPPORT_TOPIC_NAMES } from '@arcafold/types';
 import type { SupportAttachment, SupportTicketSummary, SupportTopic } from '@arcafold/types';
 
@@ -203,12 +208,13 @@ function TicketForm({
     if (!picked) return;
     let next = files;
     for (const file of Array.from(picked)) {
-      const problem = attachmentProblem({ type: file.type, size: file.size }, next);
+      const type = attachmentTypeOf(file);
+      const problem = attachmentProblem({ type, size: file.size }, next);
       if (problem) {
         setFileError(problem);
         break;
       }
-      next = [...next, { name: file.name, size: file.size, type: file.type, file }];
+      next = [...next, { name: file.name, size: file.size, type, file }];
     }
     setFiles(next);
   };
@@ -305,7 +311,7 @@ function TicketForm({
         <div className="field">
           <span className="field__label">Attachments</span>
           <p className="field__hint">
-            Up to 3 images or PDFs, 5 MB each. Crop out any private photos first.
+            Up to 3 photos or PDFs, 5 MB each. Crop out any private photos first.
           </p>
           {files.length > 0 && (
             <ul className="ticket__files" aria-label="Attached files">
@@ -329,7 +335,7 @@ function TicketForm({
           <input
             ref={fileInput}
             type="file"
-            accept="image/png,image/jpeg,image/webp,application/pdf"
+            accept="image/png,image/jpeg,image/webp,image/heic,image/heif,.heic,.heif,application/pdf"
             multiple
             hidden
             aria-label="Attach files"

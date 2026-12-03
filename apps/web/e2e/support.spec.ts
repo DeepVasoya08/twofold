@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 
 import type { CreateSupportTicketRequest, SupportTicketSummary } from '@arcafold/types';
 
-import { signUp } from './helpers';
+import { goTo, signUp } from './helpers';
 
 /**
  * The local Worker has no email set up, so support tickets are off there. These tests stand
@@ -67,9 +67,17 @@ test('answers come first: a ticket is offered only after an answer didn’t help
 }) => {
   await standInForSupport(page, false);
   await page.goto('/help');
-  // No way to raise a ticket on the first screen.
+  // The only way to a ticket on the first screen is a line after every answer.
   await expect(page.getByRole('heading', { level: 1, name: 'How can we help?' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Raise a ticket' })).toHaveCount(0);
+  const raise = page.getByRole('link', { name: 'Raise a ticket' });
+  await expect(raise).toHaveCount(1);
+  await expect(page.locator('.help__still')).toContainText(
+    'Still stuck after reading the answers?',
+  );
+  await expect(page.locator('.help__still').getByRole('link')).toHaveAttribute(
+    'href',
+    '/help/ticket',
+  );
 
   // Searching finds the answer.
   await page.getByLabel('Search help').fill('backup stops when locked');
@@ -135,7 +143,10 @@ test('signed out, the email is confirmed with a code before the ticket', async (
 test('signed in, Help lists your tickets and a ticket carries its screenshot', async ({ page }) => {
   await signUp(page);
   const server = await standInForSupport(page, true);
-  await page.goto('/help');
+  // Settings leads to Help.
+  await goTo(page, 'Settings');
+  await page.getByRole('button', { name: 'Open help' }).click();
+  await expect(page).toHaveURL('/help');
   const tickets = page.getByRole('region', { name: 'Your tickets' });
   await expect(tickets).toContainText('AF-1017');
   await expect(tickets).toContainText('Invoice shows the wrong name');
@@ -149,10 +160,14 @@ test('signed in, Help lists your tickets and a ticket carries its screenshot', a
   const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
   await page.getByLabel('Attach files').setInputFiles([
     { name: 'screen.png', mimeType: 'image/png', buffer: png },
+    // Browsers often give HEIC photos no type; the name says what they are.
+    { name: 'IMG_0042.HEIC', mimeType: '', buffer: png },
     { name: 'clip.gif', mimeType: 'image/gif', buffer: png },
   ]);
-  await expect(page.getByRole('list', { name: 'Attached files' })).toContainText('screen.png');
-  await expect(page.getByText('Attach images (PNG, JPEG or WebP) or PDFs.')).toBeVisible();
+  const attached = page.getByRole('list', { name: 'Attached files' });
+  await expect(attached).toContainText('screen.png');
+  await expect(attached).toContainText('IMG_0042.HEIC');
+  await expect(page.getByText('Attach photos (JPEG, PNG, WebP or HEIC) or PDFs.')).toBeVisible();
   await page.getByLabel('Include my browser and device type').uncheck();
   await page.getByRole('button', { name: 'Send ticket' }).click();
 
@@ -161,7 +176,10 @@ test('signed in, Help lists your tickets and a ticket carries its screenshot', a
   expect(server.raised[0]).toMatchObject({
     topic: 'uploads',
     includeDevice: false,
-    attachments: [{ type: 'image/png', data: png.toString('base64') }],
+    attachments: [
+      { type: 'image/png', data: png.toString('base64') },
+      { type: 'image/heic', data: png.toString('base64') },
+    ],
   });
   expect(server.raised[0]?.email).toBeUndefined();
 });

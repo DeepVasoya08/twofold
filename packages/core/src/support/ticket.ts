@@ -14,11 +14,35 @@ export interface PickedFile {
   size: number;
 }
 
+/** File extensions read as the types they name, for files picked without a type. */
+const EXTENSION_TYPES: Record<string, SupportAttachmentType> = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  webp: 'image/webp',
+  heic: 'image/heic',
+  heif: 'image/heif',
+  pdf: 'application/pdf',
+};
+
+/**
+ * The type a picked file goes with a ticket as: its own type, or for a file picked without a
+ * useful one (browsers often send HEIC with none), the one its extension names. The server
+ * checks the bytes either way.
+ */
+export function attachmentTypeOf(file: { type: string; name: string }): string {
+  const type = file.type.toLowerCase();
+  if (type !== '' && type !== 'application/octet-stream') return type;
+  const dot = file.name.lastIndexOf('.');
+  const extension = dot > 0 ? file.name.slice(dot + 1).toLowerCase() : '';
+  return EXTENSION_TYPES[extension] ?? type;
+}
+
 /** Why a picked file can't go with a ticket, or null if it can. */
 export function attachmentProblem(file: PickedFile, already: readonly PickedFile[]): string | null {
   if (already.length >= SUPPORT_LIMITS.attachments) return 'You can attach up to 3 files.';
   if (!(SUPPORT_ATTACHMENT_TYPES as readonly string[]).includes(file.type)) {
-    return 'Attach images (PNG, JPEG or WebP) or PDFs.';
+    return 'Attach photos (JPEG, PNG, WebP or HEIC) or PDFs.';
   }
   if (file.size === 0) return 'That file is empty.';
   if (file.size > SUPPORT_LIMITS.attachmentBytes) return 'Each file can be up to 5 MB.';

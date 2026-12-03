@@ -18,6 +18,7 @@ import { SUPPORT_STATUS_NAMES, ticketDate } from '@arcafold/core/support/ticket'
 import { SUPPORT_TOPIC_NAMES } from '@arcafold/types';
 import type { SupportTicketSummary, SupportTopic } from '@arcafold/types';
 
+import { bottomInset } from '../../modules/system-bars';
 import { PHONE_ANSWERS, PHONE_MOST_ASKED, PHONE_TOPICS, phoneAnswer } from '../support/help';
 import { fonts } from '../theme';
 import { Button } from '../ui/kit';
@@ -212,12 +213,27 @@ function HelpHome({
             </ScrollView>
             <AnswerList answers={shown} palette={palette} onOpen={onOpen} />
             {signedIn ? <YourTickets palette={palette} /> : null}
-            <Text style={[styles.note, { color: palette.muted }]}>
-              Can’t find it? Open the closest answer and tap No under “Did this fix it?”
-            </Text>
           </>
         )}
       </ScrollView>
+      {searching && results.length === 0 ? null : (
+        // Kept at the foot of the screen, above the phone's own back and home buttons.
+        <View
+          style={[
+            styles.stillStuck,
+            { borderTopColor: palette.border, paddingBottom: 12 + bottomInset() },
+          ]}
+        >
+          <Text style={[styles.note, { color: palette.muted }]}>
+            Still stuck after reading the answers?
+          </Text>
+          <Pressable accessibilityRole="link" hitSlop={10} onPress={onRaise}>
+            <Text style={[styles.note, styles.link, { color: palette.accent }]}>
+              Raise a ticket
+            </Text>
+          </Pressable>
+        </View>
+      )}
     </KeyboardAvoidingView>
   );
 }
@@ -453,6 +469,16 @@ const styles = StyleSheet.create({
   question: { fontFamily: fonts.display, fontSize: 24, lineHeight: 30, letterSpacing: -0.4 },
   body: { fontSize: 16, lineHeight: 24 },
   note: { fontSize: 14, lineHeight: 20 },
+  stillStuck: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    columnGap: 4,
+    paddingTop: 12,
+    paddingHorizontal: 16,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  link: { fontWeight: '600' },
   feedback: { borderRadius: 20, padding: 16, gap: 12 },
   feedbackRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   feedbackTitle: { fontSize: 15, fontWeight: '700' },

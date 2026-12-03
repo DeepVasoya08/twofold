@@ -53,6 +53,8 @@ class TestMailbox {
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
 const PDF = new TextEncoder().encode('%PDF-1.4 test');
+/** The start of a phone camera's HEIC photo: an "ftyp" box with the heic brand. */
+const HEIC = new TextEncoder().encode('\0\0\0\x18ftypheic\0\0\0\0mif1heic');
 
 function base64(bytes: Uint8Array): string {
   return btoa(String.fromCharCode(...bytes));
@@ -201,6 +203,7 @@ describe('attachments', () => {
         attachments: [
           { type: 'image/png', data: base64(PNG) },
           { type: 'application/pdf', data: base64(PDF) },
+          { type: 'image/heic', data: base64(HEIC) },
         ],
       }),
     );
@@ -209,6 +212,7 @@ describe('attachments', () => {
     expect(files.map((f) => [f.filename, f.type])).toEqual([
       ['attachment-1.png', 'image/png'],
       ['attachment-2.pdf', 'application/pdf'],
+      ['attachment-3.heic', 'image/heic'],
     ]);
     expect(Array.from(files[0]?.content ?? [])).toEqual(Array.from(PNG));
     expect(r2.objects.size).toBe(0);
@@ -245,6 +249,11 @@ describe('attachments', () => {
     expect(looksLike('image/webp', webp)).toBe(true);
     expect(looksLike('image/jpeg', PNG)).toBe(false);
     expect(looksLike('image/webp', new TextEncoder().encode('RIFF\0\0\0\0WAVE'))).toBe(false);
+    expect(looksLike('image/heic', HEIC)).toBe(true);
+    expect(looksLike('image/heif', new TextEncoder().encode('\0\0\0\x18ftypmif1'))).toBe(true);
+    // A video shares the box layout but not the brand.
+    expect(looksLike('image/heic', new TextEncoder().encode('\0\0\0\x18ftypisom'))).toBe(false);
+    expect(looksLike('image/heic', PNG)).toBe(false);
   });
 });
 

@@ -791,6 +791,26 @@ export function Settings() {
         <DeviceRows />
       </Section>
 
+      <Section title="Help">
+        <Row
+          icon="info"
+          title="Help and support"
+          description="Answers to common questions, and a way to reach us."
+          action={
+            <button
+              type="button"
+              className="btn btn--secondary btn--sm"
+              aria-label="Open help"
+              onClick={() => {
+                navigate(paths.help);
+              }}
+            >
+              Open
+            </button>
+          }
+        />
+      </Section>
+
       <Section title="Appearance">
         <div className="theme-picker" role="radiogroup" aria-label="Theme">
           {themes.map((option) => (
