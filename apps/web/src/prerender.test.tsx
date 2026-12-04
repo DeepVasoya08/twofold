@@ -50,6 +50,14 @@ describe('prerender', () => {
     expect(head).toContain('<title>Private photo backup, end-to-end encrypted · Arcafold</title>');
   });
 
+  it('says the phone apps are coming, without store badges', () => {
+    const { content } = file('index.html');
+    expect(content).toContain('Android and iPhone apps are coming soon.');
+    expect(content).toContain('id="apps"');
+    expect(content).toContain('href="/#apps"');
+    expect(content).not.toMatch(/play\.google\.com|apps\.apple\.com|App Store|Google Play/);
+  });
+
   it('renders the legal pages, with a placeholder for the missing jurisdiction', () => {
     expect(file('privacy.html').content).toContain('<h1 class="legal__title">Privacy Policy</h1>');
     expect(file('terms.html').content).toContain('<h1 class="legal__title">Terms of Use</h1>');

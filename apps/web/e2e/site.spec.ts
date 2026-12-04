@@ -266,6 +266,19 @@ test('the landing page leads to the guides, and a guide leads on to sign-up', as
   await expect(page).toHaveURL(/\/signup$/);
 });
 
+test('the menu’s Apps link leads to the note that the phone apps are coming', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/');
+  await page
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: 'Apps Soon' })
+    .click();
+  await expect(page).toHaveURL(/#apps$/);
+  await expect(
+    page.locator('#apps').getByText('Android and iPhone apps are coming soon.'),
+  ).toBeInViewport();
+});
+
 test('the landing page and footer lead to the security page', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('link', { name: 'How we keep it secure' }).click();

@@ -6,14 +6,31 @@ import { Logo } from './Brand';
 import './site-chrome.css';
 
 /** Sections of the landing page. Plain links, so they work from the legal pages too. */
-const sections = [
+const sections: { href: string; label: string; soon?: boolean }[] = [
   { href: '/#private', label: 'Private space' },
   { href: '/#device', label: 'Smart search' },
   { href: '/#sharing', label: 'Sharing' },
   { href: '/#how', label: 'How it works' },
   { href: '/#pricing', label: 'Pricing' },
   { href: '/#faq', label: 'FAQ' },
+  // The phone apps aren't out yet: this leads to the honest note at the end of the page.
+  { href: '/#apps', label: 'Apps', soon: true },
 ];
+
+/** A section's name, with a small "Soon" tag for what isn't out yet. */
+function SectionLabel({ label, soon }: { label: string; soon?: boolean | undefined }) {
+  return (
+    <>
+      {label}
+      {soon === true && (
+        <>
+          {' '}
+          <span className="soon-tag">Soon</span>
+        </>
+      )}
+    </>
+  );
+}
 
 /** The top bar of the landing and legal pages. */
 export function SiteHeader() {
@@ -25,7 +42,7 @@ export function SiteHeader() {
       <nav className="site-header__nav" aria-label="Main">
         {sections.map((section) => (
           <a key={section.href} href={section.href} className="site-header__link">
-            {section.label}
+            <SectionLabel {...section} />
           </a>
         ))}
       </nav>
@@ -55,7 +72,7 @@ export function SiteFooter() {
             <h2 className="site-footer__heading">Arcafold</h2>
             {sections.map((section) => (
               <a key={section.href} href={section.href}>
-                {section.label}
+                <SectionLabel {...section} />
               </a>
             ))}
           </div>

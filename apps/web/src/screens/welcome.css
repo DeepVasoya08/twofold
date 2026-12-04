@@ -983,6 +983,23 @@
   background: #eef0ff;
 }
 
+.closing__apps {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 14%);
+  color: #fff;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.closing__apps svg {
+  flex: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .hero-art__arch,
   .phone-frame,
@@ -1060,5 +1077,10 @@
 
   .welcome__cta .btn {
     flex: 1;
+  }
+
+  .closing__apps {
+    border-radius: 18px;
+    text-align: left;
   }
 }

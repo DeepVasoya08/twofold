@@ -575,7 +575,7 @@ export function Welcome() {
           </div>
         </section>
 
-        <section className="closing">
+        <section id="apps" className="closing">
           <div className="closing__arch">
             <LogoMark size={52} />
             <h2 className="section-title">Start your private photo library.</h2>
@@ -586,6 +586,11 @@ export function Welcome() {
               Get started
               <Icon name="arrow-right" size={18} />
             </Link>
+            {/* Honest about the phone apps: no store badges or dates until they're out. */}
+            <p className="closing__apps">
+              <Icon name="phone" size={16} />
+              Android and iPhone apps are coming soon. Get started in your browser today.
+            </p>
           </div>
         </section>
       </main>
