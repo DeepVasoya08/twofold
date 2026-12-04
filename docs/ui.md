@@ -613,6 +613,12 @@ photo for a moment, then fades. The maths is in `lib/zoom.ts`, the gestures in `
   "unlimited" or "no limits" (`features.test.ts` checks), and every claim must be true of the
   app today. A new guide needs its path in `packages/core/src/app-paths.ts` too, or the
   Worker answers it with a 404.
+  `/security` is built the same way: how photos and passwords are encrypted, what the server
+  sees, and the trade-offs from `docs/security.md` in plain words (including that there's no
+  independent audit yet). It's linked from the footer's Help column (not Guides), the
+  landing page's How it works card and the guides' "How the encryption works" links, and
+  points security reports at security@arcafold.com, the address `security.txt` gives. Keep it in step with
+  `docs/security.md` when the model changes.
   The build also writes `sitemap.xml` (no `<lastmod>`: a build date isn't when a page
   changed) and `robots.txt`. `SITE_URL` sets the origin they use (see deployment.md).
 - When the app loads, public pages render straight away instead of waiting for the

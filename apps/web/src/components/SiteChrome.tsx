@@ -61,11 +61,13 @@ export function SiteFooter() {
           </div>
           <div className="site-footer__column">
             <h2 className="site-footer__heading">Guides</h2>
-            {featurePages.map((page) => (
-              <Link key={page.slug} to={page.path}>
-                {page.navLabel}
-              </Link>
-            ))}
+            {featurePages
+              .filter((page) => page.slug !== 'security')
+              .map((page) => (
+                <Link key={page.slug} to={page.path}>
+                  {page.navLabel}
+                </Link>
+              ))}
           </div>
           <div className="site-footer__column">
             <h2 className="site-footer__heading">Account</h2>
@@ -76,6 +78,7 @@ export function SiteFooter() {
           <div className="site-footer__column">
             <h2 className="site-footer__heading">Help</h2>
             <Link to={paths.help}>Help and questions</Link>
+            <Link to={paths.feature('security')}>Security</Link>
             <a href="mailto:support@arcafold.com">support@arcafold.com</a>
           </div>
           <div className="site-footer__column">

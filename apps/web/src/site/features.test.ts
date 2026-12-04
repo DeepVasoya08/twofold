@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { isAppPath } from '@arcafold/core/app-paths';
 
 import { matchRoute, paths } from '../app/routes';
+import { serviceFacts } from '../legal/details';
 import { FEATURE_SLUGS, featurePage, featurePages } from './features';
 import { publicPages } from './pages';
 
@@ -58,6 +59,8 @@ describe('feature pages', () => {
     expect(allText('move-from-google-photos')).toContain('can’t store videos yet');
     expect(allText('move-from-icloud')).toContain('can’t store videos yet');
     expect(allText('store-id-documents')).toContain('doesn’t replace DigiLocker');
+    expect(allText('security')).toContain('no recovery key');
+    expect(allText('security')).toContain('There hasn’t been an independent audit yet');
   });
 
   it('only points at other feature pages, never itself', () => {
@@ -65,6 +68,13 @@ describe('feature pages', () => {
       expect(page.related).not.toContain(page.slug);
       for (const other of page.related) expect(FEATURE_SLUGS).toContain(other);
     }
+  });
+
+  it('sends security reports where security.txt does', () => {
+    const report = featurePage('security').sections.find(
+      (section) => section.heading === 'Found a problem?',
+    );
+    expect(report?.link?.href).toBe(`mailto:${serviceFacts.securityEmail}`);
   });
 
   it('backs every comparison with sources and a check date', () => {

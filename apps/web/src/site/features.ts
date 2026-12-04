@@ -5,6 +5,11 @@
  * "unlimited" or "no limits", and nothing about prices beyond pointing at the landing page.
  */
 
+import { serviceFacts } from '../legal/details';
+
+/** Where security problems are reported: the address `security.txt` gives. */
+const SECURITY_CONTACT = serviceFacts.securityEmail;
+
 export const FEATURE_SLUGS = [
   'hidden-photo-vault',
   'move-from-google-photos',
@@ -14,6 +19,7 @@ export const FEATURE_SLUGS = [
   'arcafold-vs-google-photos',
   'arcafold-vs-ente',
   'arcafold-vs-proton-drive',
+  'security',
 ] as const;
 
 export type FeatureSlug = (typeof FEATURE_SLUGS)[number];
@@ -112,7 +118,7 @@ const pages: readonly Omit<FeaturePage, 'path'>[] = [
         paragraphs: [
           'Photos are encrypted on your device before they’re uploaded, so we store files we can’t open. Lose your phone and your private space is still there: sign in somewhere else and type the second password.',
         ],
-        link: { label: 'How the encryption works', href: '/#how' },
+        link: { label: 'How the encryption works', href: '/security' },
       },
     ],
     goodToKnow: [
@@ -309,7 +315,7 @@ const pages: readonly Omit<FeaturePage, 'path'>[] = [
         paragraphs: [
           'Shared photos stay end-to-end encrypted. The people you share with get access to them, and we still can’t open them.',
         ],
-        link: { label: 'How the encryption works', href: '/#how' },
+        link: { label: 'How the encryption works', href: '/security' },
       },
       {
         heading: 'Your private space stays separate',
@@ -502,6 +508,91 @@ const pages: readonly Omit<FeaturePage, 'path'>[] = [
         },
       ],
     },
+  },
+  {
+    slug: 'security',
+    title: 'Security: how Arcafold encrypts your photos · Arcafold',
+    description:
+      'How Arcafold keeps photos private: encrypted on your device, keys we never see, what our servers can still see, and the trade-offs we chose.',
+    navLabel: 'Security',
+    eyebrow: 'Security',
+    heading: 'How Arcafold keeps your photos private',
+    lede: 'Your photos are encrypted on your phone or computer before they’re uploaded, with keys made from your password on your device. Here’s how that works, what our servers can still see, and the trade-offs we chose.',
+    sections: [
+      {
+        heading: 'Encrypted on your device',
+        paragraphs: [
+          'Every photo gets its own random key. The photo and a small preview are each encrypted with XChaCha20-Poly1305 from libsodium, a widely used and well-reviewed encryption library, before anything is uploaded. A stored file that has been changed in any way fails to open, so it can’t be quietly altered.',
+          'Each photo’s key, date, favorite and albums, and every album name, are sealed the same way and padded, so even their sizes say little.',
+        ],
+      },
+      {
+        heading: 'Your password stays on your device',
+        paragraphs: [
+          'Your password is turned into a key on your device with Argon2id, a hash built to make every guess slow and costly. The app refuses weaker settings, even if a server asked for them.',
+          'We keep only a check value that lets you sign in. Guessing your password from it still costs a full Argon2id run for every guess.',
+        ],
+        bullets: [
+          'Your recovery key is 12 words, made on your device. It opens your library if you forget your password.',
+          'There’s no password reset, because we hold nothing that could open your photos.',
+        ],
+      },
+      {
+        heading: 'What our servers can see',
+        paragraphs: [
+          'To run your account we see your email address, your name, how much storage you use, and what kind of devices you’re signed in on (like “Chrome on Android”). Not your photos, their dates or places, your album names or what you search for.',
+        ],
+        bullets: [
+          'Stored files get random names, never your file names.',
+          'Photos are stored under a random id that your device holds, not filed under your account.',
+          'Our server keeps no log of each request.',
+        ],
+      },
+      {
+        heading: 'Search and faces stay on your device',
+        paragraphs: [
+          'Smart search, face grouping and document sorting run on your own phone or computer. What they work out is encrypted like your photos before it’s saved, and what you type into search is never sent anywhere.',
+          'Face grouping only starts after you say yes to it.',
+        ],
+      },
+      {
+        heading: 'Sharing the server enforces',
+        paragraphs: [
+          'When you share, the other person gets a key to that library or album only, never your password or your private space. Before anything is shared, you both check the same four words, so nobody can slip in between.',
+          'Whether someone can only view, or add and edit too, is checked by our server on every request, so a change or a stop takes effect right away.',
+        ],
+        link: { label: 'How private sharing works', href: '/share-photos-privately' },
+      },
+      {
+        heading: 'Signing in',
+        paragraphs: [
+          'Arcafold is served over HTTPS only, with a strict content security policy that lets only its own code run.',
+        ],
+        bullets: [
+          'Your session is a cookie that page scripts can’t read and other sites can’t send.',
+          'Failed sign-ins are limited for each address and each account.',
+          'Each new sign-in is emailed to you.',
+          'Changing your password or recovery key signs out your other devices.',
+          'On Android, the app blocks screenshots and keeps decrypted photos in memory only.',
+        ],
+      },
+      {
+        heading: 'Found a problem?',
+        paragraphs: [
+          `If you think you’ve found a security problem, please write to ${SECURITY_CONTACT}. Our security.txt file gives the same address.`,
+        ],
+        link: { label: 'Email us', href: `mailto:${SECURITY_CONTACT}` },
+      },
+    ],
+    goodToKnow: [
+      'The web app runs the code our server sends each time you open it, so you rely on that code being honest. That’s true of every app that encrypts in a browser.',
+      'The private space has no recovery key. Forget its password and nobody can open those photos again, including us.',
+      'When you stop sharing, our server refuses that person from then on, but your keys don’t change yet. If they later got hold of a copy of our stored data, they could still read it with the keys they had.',
+      'Which spaces belong to which account is kept sealed, under a key only our server code holds, so it can erase an account once it’s deleted, or remove the newest uploads of one that stays over its storage for three months after its plan ends. Whoever runs that code could read those links, but never your photos.',
+      'Photos you download are saved unencrypted on that device. The app tells you before it saves them.',
+      'Before launch we tested Arcafold by trying to break into it, and fixed what we found. There hasn’t been an independent audit yet.',
+    ],
+    related: ['hidden-photo-vault', 'share-photos-privately'],
   },
 ];
 

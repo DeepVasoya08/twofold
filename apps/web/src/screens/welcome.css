@@ -812,6 +812,11 @@
   line-height: 1.55;
 }
 
+.how__more {
+  justify-self: start;
+  margin-top: 16px;
+}
+
 .how__visible svg {
   flex: none;
   color: var(--accent-text);

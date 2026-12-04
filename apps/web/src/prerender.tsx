@@ -7,7 +7,7 @@ import { Help } from './screens/Help';
 import { Privacy } from './screens/Privacy';
 import { Terms } from './screens/Terms';
 import { Welcome } from './screens/Welcome';
-import { legalDetails } from './legal/details';
+import { serviceFacts } from './legal/details';
 import { SECURITY_TXT_PATH, headTags, robotsTxt, securityTxt, sitemapXml } from './site/head';
 import { publicPages } from './site/pages';
 import type { PublicPage } from './site/pages';
@@ -55,14 +55,10 @@ export function prerender(siteUrl: string, builtOn: string): PrerenderedFile[] {
     })),
     { file: 'sitemap.xml', content: sitemapXml(publicPages, siteUrl) },
     { file: 'robots.txt', content: robotsTxt(siteUrl) },
-    // Security reports go to the same address as other notices, once there is one.
-    ...(legalDetails.contactEmail === null
-      ? []
-      : [
-          {
-            file: SECURITY_TXT_PATH.slice(1),
-            content: securityTxt(siteUrl, legalDetails.contactEmail, builtOn),
-          },
-        ]),
+    // Security reports go to their own address, the one the security page gives.
+    {
+      file: SECURITY_TXT_PATH.slice(1),
+      content: securityTxt(siteUrl, serviceFacts.securityEmail, builtOn),
+    },
   ];
 }

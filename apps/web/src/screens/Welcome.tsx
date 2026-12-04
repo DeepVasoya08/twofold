@@ -473,6 +473,10 @@ export function Welcome() {
                 names. <Link to={paths.privacy}>Read the Privacy Policy</Link>
               </p>
             </div>
+            <Link to={paths.feature('security')} className="story__more how__more">
+              How we keep it secure
+              <Icon name="arrow-right" size={16} />
+            </Link>
           </div>
         </section>
 

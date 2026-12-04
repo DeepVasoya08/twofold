@@ -23,6 +23,8 @@ export const legalDetails: LegalDetails = {
 
 /** Facts about the service itself, kept here so both pages say the same thing. */
 export const serviceFacts = {
+  /** Where security problems are reported: the security page and `security.txt` both give it. */
+  securityEmail: 'security@arcafold.com',
   storageLimit: '1 GB',
   inviteExpiryDays: 7,
   /** Where Cloudflare keeps the database and encrypted files. */

@@ -42,6 +42,7 @@ const STATIC_APP_PATHS: ReadonlySet<string> = new Set([
   '/arcafold-vs-google-photos',
   '/arcafold-vs-ente',
   '/arcafold-vs-proton-drive',
+  '/security',
 ]);
 
 /** A random name in an address (see `addresses.ts` in the web app): 22 base64url characters. */
