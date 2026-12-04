@@ -12,6 +12,7 @@ import type {
 } from '@arcafold/types';
 
 import { GRACE_MS } from './billing-db';
+import { DELETE_WAIT_MS, eraseDueAccounts } from './account-deletion';
 import type { Env } from './env';
 import { createTestCounters } from './test/counters';
 import { createTestDb } from './test/d1';
@@ -614,8 +615,9 @@ describe('deleting the account', () => {
     razorpay.charge(id, Date.now() + 30 * DAY);
     await notify('subscription.charged', id, { id: 'pay_A' });
     const res = await client.request('DELETE', '/account', { loginKey: toBase64Url(keys[0]) });
-    expect(res.status).toBe(204);
+    expect(res.status).toBe(200);
     expect(razorpay.get(id).status).toBe('cancelled');
+    await eraseDueAccounts(env, Date.now() + DELETE_WAIT_MS);
     const kept = sqlite
       .prepare('SELECT account_id, invoice_number FROM billing_payments')
       .all() as { account_id: string | null; invoice_number: string }[];

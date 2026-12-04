@@ -79,7 +79,11 @@ export const updateKeyringSchema = z.strictObject({
   move: z.strictObject({ from: spaceToken, to: spaceToken }).optional(),
 });
 
-export const deleteAccountSchema = z.strictObject({ loginKey });
+export const deleteAccountSchema = z.strictObject({
+  loginKey,
+  spaces: z.array(spaceToken).max(4).optional(),
+  joined: z.array(spaceToken).max(1000).optional(),
+});
 
 export const updateNameSchema = z.strictObject({ name });
 

@@ -154,6 +154,7 @@ auth.post('/signup', async (c) => {
         version,
         smartFeatures: null,
         emailVerified,
+        deleteAt: null,
       },
       c.env,
     ),

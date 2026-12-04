@@ -1,3 +1,4 @@
+import { ClosingNote } from '../components/ClosingNote';
 import { useMemo, useRef, useState } from 'react';
 
 import type { SpaceKeys } from '@arcafold/crypto';
@@ -497,6 +498,7 @@ export function Files({ folderId }: { folderId?: string } = {}) {
           )
         }
       />
+      {here && <ClosingNote item={here} />}
 
       {nothing ? (
         <EmptyState

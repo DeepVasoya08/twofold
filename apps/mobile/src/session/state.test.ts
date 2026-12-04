@@ -12,6 +12,7 @@ import {
   locked,
   lockOnReturn,
   withEmail,
+  withDeleteAt,
   withName,
 } from './state';
 
@@ -88,6 +89,21 @@ describe('withName', () => {
       account: { ...account, name: 'Sam R' },
     });
     expect(withName({ status: 'signed-out' }, 'Sam R')).toEqual({ status: 'signed-out' });
+  });
+});
+
+describe('withDeleteAt', () => {
+  it('sets and clears the deletion date, locked or not', () => {
+    const opened = { space: 'keys' };
+    const session = { account, opened } as unknown as Session;
+    const next = withDeleteAt({ status: 'unlocked', session }, 1234);
+    if (next.status !== 'unlocked') throw new Error('expected unlocked');
+    expect(next.session.account.deleteAt).toBe(1234);
+    expect(next.session.opened).toBe(opened);
+    expect(withDeleteAt({ status: 'locked', account }, null)).toEqual({
+      status: 'locked',
+      account: { ...account, deleteAt: null },
+    });
   });
 });
 

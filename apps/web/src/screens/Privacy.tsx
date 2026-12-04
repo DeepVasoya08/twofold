@@ -67,10 +67,11 @@ export function Privacy() {
         For each library, we also keep a sealed record of which account it belongs to, and for each
         photo, which account uploaded it and when. They are encrypted with a key that only our
         server holds, so a copy of our database or backups doesn’t show them. We use them for one
-        thing only: if your account stays over its storage limit for three months after a paid plan
-        ends, to delete your newest uploads until it’s under (see the Terms of Use). Anyone who can
-        run our server’s code could read them, which would show that an account has more than one
-        library and how big each is, but never what’s in them.
+        thing only: deleting, either your newest uploads if your account stays over its storage
+        limit for three months after a paid plan ends (see the Terms of Use), or everything that
+        belongs to your account once you delete it. Anyone who can run our server’s code could read
+        them, which would show that an account has more than one library and how big each is, but
+        never what’s in them.
       </p>
 
       <h2>What we collect and keep</h2>
@@ -270,13 +271,14 @@ export function Privacy() {
       <h2>How long we keep information, and deleting it</h2>
       <p>
         We keep your account information for as long as you have an account. You can delete your
-        account in Settings. That deletes your account, its sessions, and the photos in every space
-        your device has the keys for when you delete it. Encrypted data your device couldn’t delete
-        (for example, a private space whose password wasn’t entered) can’t be decrypted by anyone,
-        and may stay in storage. Payment records are kept after your account is deleted, for as long
-        as tax and accounting law requires (up to 8 years), without your email or name. Deleted data
-        can also remain for up to 30 days in our backups and our provider’s, which hold the same
-        encrypted data and are themselves encrypted.
+        account in Settings. It waits 7 days, so you can still download everything or change your
+        mind, and then we erase your account, its sessions, and every library that belongs to it, a
+        private space included. Photos you added to someone else’s library stay with them. Encrypted
+        data we can’t tie to your account (a library never opened since we began keeping the sealed
+        records below) can’t be decrypted by anyone, and may stay in storage. Payment records are
+        kept after your account is deleted, for as long as tax and accounting law requires (up to 8
+        years), without your email or name. Deleted data can also remain for up to 30 days in our
+        backups and our provider’s, which hold the same encrypted data and are themselves encrypted.
       </p>
 
       <h2>Your rights</h2>

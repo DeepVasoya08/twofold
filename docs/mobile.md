@@ -386,8 +386,10 @@ or a native module.
   shows nothing about the account.
 - Delete account: at the foot of Settings, as Apple (5.1.1(v)) and Google Play require of
   apps that let people create an account. The password confirms it, then the same core
-  `deleteAccount` as the web wipes each space it can open and deletes the account; the phone
-  then stops backup, turns off fingerprint unlock and forgets the email and session. Help's
+  `deleteAccount` as the web asks for deletion in 7 days. The phone stays signed in and
+  read-only: an amber line under each screen's header and Recover account at the top of
+  Settings, backup paused (its setting is kept and picks up again on recovery), no Add
+  button. Albums and folders whose owner is deleting their account say when they go. Help's
   "How do I delete my account?" answer (also at arcafold.com/help, the web address Play asks
   for) says where it is.
 

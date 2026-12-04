@@ -24,6 +24,7 @@ export function toAccountResponse(
     smartFeatures: account.smartFeatures,
     emailVerified: account.emailVerified,
     mustVerifyEmail: mustVerifyEmail(account, env),
+    deleteAt: account.deleteAt,
   };
 }
 
@@ -58,6 +59,10 @@ export const messages = {
   storageFull: 'Your storage is full. Delete some photos or files to make room.',
   plansUnavailable: 'Plans aren’t available yet.',
   paymentsUnreachable: 'Payments can’t be reached right now. Try again in a few minutes.',
+  accountClosing:
+    'Your account is being deleted, so nothing can be changed. Recover it in Settings to carry on.',
+  spaceClosing:
+    'This is being deleted with its owner’s account, so nothing can be added or changed.',
   planExists: 'You already have a plan. Change it from Plans.',
   planSame: 'You’re already on this plan.',
   planRenewing: 'Your plan renews within the hour. Change it once the renewal has gone through.',

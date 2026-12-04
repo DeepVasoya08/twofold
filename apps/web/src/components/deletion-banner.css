@@ -1,0 +1,21 @@
+/* While the account waits to be deleted (components/DeletionBanner.tsx): quiet, not alarming. */
+
+.deletion-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  border-radius: var(--radius);
+  background: var(--warning-soft);
+  color: var(--text);
+}
+
+.deletion-banner__text {
+  flex: 1;
+  min-width: 220px;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.45;
+}

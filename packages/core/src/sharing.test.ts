@@ -610,6 +610,22 @@ describe('a shared library', () => {
     expect(await listJoined(w.bob, w.server.api)).toEqual([]);
   });
 
+  it('turns view-only and carries the date when its owner is deleting their account', async () => {
+    const w = await world();
+    await shareAliceWithBob(w);
+    const alices = remoteStore(w.alice, w.server.api);
+    await alices.createAlbum('Trip');
+    const closing = (token: string) => ({
+      ...w.server.api(token),
+      membership: () => Promise.resolve({ access: 'edit' as const, closesAt: 1234 }),
+    });
+    expect(await listStillJoined(w.bob, closing)).toMatchObject([
+      { access: 'edit', closesAt: 1234 },
+    ]);
+    const { albums } = await sessionStore(w.bob, 'Bob', closing).list();
+    expect(albums).toMatchObject([{ library: 'Alice', viewOnly: true, closesAt: 1234 }]);
+  });
+
   it('drops an album whose owner stopped sharing it', async () => {
     const w = await world();
     const alices = remoteStore(w.alice, w.server.api);

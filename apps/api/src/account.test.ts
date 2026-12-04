@@ -48,6 +48,7 @@ describe('GET /api/account', () => {
       smartFeatures: null,
       emailVerified: false,
       mustVerifyEmail: false,
+      deleteAt: null,
     });
     expect(res.headers.get('cache-control')).toBe('no-store');
   });
@@ -257,19 +258,17 @@ describe('DELETE /api/account', () => {
     expect((await client.request('GET', '/account')).status).toBe(200);
   });
 
-  it('deletes the account and every session', async () => {
+  it('schedules the deletion, and every session stays read-only until it happens', async () => {
     const other = new Client(env);
     await other.request('POST', '/auth/login', {
       email: 'sam@example.com',
       loginKey: toBase64Url(keys[0]),
     });
     const res = await client.request('DELETE', '/account', { loginKey: toBase64Url(keys[0]) });
-    expect(res.status).toBe(204);
-    expect((await other.request('GET', '/account')).status).toBe(401);
-    const login = await other.request('POST', '/auth/login', {
-      email: 'sam@example.com',
-      loginKey: toBase64Url(keys[0]),
-    });
-    expect(login.status).toBe(401);
+    expect(res.status).toBe(200);
+    const mine = await other.request('GET', '/account');
+    expect(mine.status).toBe(200);
+    expect((await mine.json<AccountResponse>()).deleteAt).toEqual(expect.any(Number));
+    expect((await other.request('PATCH', '/account', { name: 'Other' })).status).toBe(403);
   });
 });

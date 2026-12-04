@@ -148,9 +148,13 @@ payment records must be kept by law.
 
 ### Deleting an account
 
-Before an account is deleted, every subscription that could still charge it is cancelled
-at Razorpay. If Razorpay can't be reached, the account isn't deleted and the person is
-asked to try again, so nobody is charged for an account that no longer exists.
+Asking to delete an account works like Cancel plan: every subscription that could still
+charge it is cancelled at Razorpay, and paid time runs to the end of its period. If
+Razorpay can't be reached, nothing is scheduled and the person is asked to try again, so
+nobody is charged for an account on its way out. The account is erased 7 days later
+([security.md](security.md#deleting-an-account)). Recovering it within those days leaves the
+plan ending as after a cancel, so Keep <plan> on the web resumes it; the phone only shows
+when it ends.
 
 ### Privacy
 

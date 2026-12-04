@@ -67,6 +67,11 @@ export interface AccountResponse {
    * every library request until it does. False once confirmed, or while email isn't set up.
    */
   mustVerifyEmail: boolean;
+  /**
+   * When the account will be erased, while its deletion waits (7 days); null otherwise.
+   * Until then it can be read and downloaded, recovered, and nothing else.
+   */
+  deleteAt: number | null;
 }
 
 /** POST /api/account/email/code. `loginKey` is needed for an address other than the account's. */
@@ -91,6 +96,10 @@ export const VERIFY_EMAIL_ERROR = 'verify-email';
  * keyring.
  */
 export const SPACE_MOVED_ERROR = 'space-moved';
+/** The signed-in account is waiting to be deleted: it can only look, download and recover. */
+export const ACCOUNT_CLOSING_ERROR = 'account-closing';
+/** The library's owner is deleting their account: members can only look and download. */
+export const SPACE_CLOSING_ERROR = 'space-closing';
 
 /**
  * The smart features question shown once after sign-up (and once to accounts made before it
@@ -193,7 +202,22 @@ export interface UpdateKeyringRequest {
 
 export interface DeleteAccountRequest {
   loginKey: string;
+  /**
+   * The tokens of the spaces this device can open, so each is linked to the account and
+   * erased with it, a private space included.
+   */
+  spaces?: string[];
+  /** The tokens of the libraries and albums the account joined, ended when it is erased. */
+  joined?: string[];
 }
+
+/** DELETE /api/account: when the account will be erased. */
+export interface DeleteAccountResponse {
+  deleteAt: number;
+}
+
+/** How long a deleted account waits before it is erased, and can still be recovered. */
+export const ACCOUNT_DELETE_DAYS = 7;
 
 /** Changes the name shown on the account. Names are not secret: sign-up sends one too. */
 export interface UpdateNameRequest {
@@ -774,10 +798,14 @@ export interface UpdateMemberRequest {
  */
 export interface StampResponse {
   stamp: string;
+  /** When this library is erased, while its owner's account waits to be deleted. */
+  closesAt?: number;
 }
 
 export interface MembershipResponse {
   access: MemberAccess;
+  /** When this library is erased, while its owner's account waits to be deleted. */
+  closesAt?: number;
 }
 
 export interface MemberList {

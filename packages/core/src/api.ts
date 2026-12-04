@@ -25,6 +25,7 @@ import type {
   CreatePhotoRequest,
   CreateUploadTokenRequest,
   DeleteAccountRequest,
+  DeleteAccountResponse,
   DeviceList,
   ErrorResponse,
   SignUpCodeRequest,
@@ -320,7 +321,9 @@ export const api = {
     call<AccountResponse>('POST', '/account/email/verify', body),
   updateKeyring: (body: UpdateKeyringRequest) =>
     call<AccountResponse>('PUT', '/account/keyring', body),
-  deleteAccount: (body: DeleteAccountRequest) => call<undefined>('DELETE', '/account', body),
+  deleteAccount: (body: DeleteAccountRequest) =>
+    call<DeleteAccountResponse>('DELETE', '/account', body),
+  recoverAccount: () => call<AccountResponse>('POST', '/account/recover', {}),
   updateName: (body: UpdateNameRequest) => call<AccountResponse>('PUT', '/account/name', body),
   chooseSmartFeatures: (body: SmartFeaturesRequest) =>
     call<AccountResponse>('PUT', '/account/smart-features', body),

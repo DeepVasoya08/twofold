@@ -239,7 +239,7 @@ main library or the server holds.
   nothing ties a space to its owner.
 - **Some ciphertext can be orphaned.** Setting up a private space from the main library
   replaces any existing one without being able to delete its photos, and deleting an
-  account can only wipe spaces whose keys are on the device. What's left isn't deleted, and
+  account erases only spaces linked to it ([above](#deleting-an-account)). What's left isn't deleted, and
   nobody can decrypt it without keys those devices no longer hold. A replaced private
   space's files still count against the account's storage; a deleted account's count goes
   with it. So a modified app that deletes its account without wiping its spaces, and kept
@@ -429,14 +429,41 @@ uploaded, which nothing else here keeps. So it keeps both, sealed:
   ([trade-offs](#trade-offs-we-accepted)). They can't open any photo or record: the links
   hold ids and times, never keys. Deepu accepted this over deleting from the app, which
   would have waited for each account to be unlocked and each private space to be opened.
-- **Only the hourly billing check opens links**, and only for an account whose three months
-  are up (`apps/api/src/over-limit-delete.ts`). It deletes only photos the account uploaded
+- **Only the hourly check opens links**, for two jobs. For an account whose three months
+  are up (`apps/api/src/over-limit-delete.ts`), it deletes only photos the account uploaded
   into spaces it owns, newest first, until it is back within its limit, gives their storage
-  back to it, and logs only that a cleanup ran.
+  back to it, and logs only that a cleanup ran. For an account whose deletion wait is over
+  ([below](#deleting-an-account)), it erases every space the account owns.
 - **The key** is a GitHub secret of the production environment that `deploy.yml` copies to
   the Worker on every deploy, with one copy kept offline. Losing it loses no photos: links
   can't be opened, so nothing is deleted, and spaces are linked again with a new key as
   they're used. Links carry a version prefix (`v1.`), so a new key can sit beside the old.
+
+### Deleting an account
+
+Decided by Deepu on 2026-12-03 (`apps/api/src/account-deletion.ts`). Deleting waits
+`ACCOUNT_DELETE_DAYS` (7) days, so a mistake or a stolen password can be undone:
+
+- **Asking.** The password proves it's the owner. The app sends the tokens of the spaces it
+  holds keys for (the open one, the other one if opened, and the one the typed password
+  opens), which links any not linked yet, and the member tokens of what those spaces
+  joined, sealed under `OWNER_LINK_KEY` and bound to the account (`account_deletions`).
+  Billing stops as with Cancel plan; paid time runs out as usual. An email says when, how to
+  recover, and that someone else using the password should recover and change it.
+- **While it waits** (`accounts.delete_at`), the server refuses every change from the
+  account (`account-closing`): it can sign in, look and download, and recover. Each space it
+  owns gets a `closing_spaces` row with the date sealed, so members see it (`closesAt` on
+  `/space/stamp` and `/space/membership`) and are refused changes there too
+  (`space-closing`). Recovering removes all of it; nothing else changed, so shares are as
+  they were.
+- **Erasing.** The hourly check erases an account once its date passes: every space linked
+  to it (private ones included) with all photos, files, albums and sharing; storage goes
+  back to members who added photos there (by `photos.uploader`); the memberships it
+  joined end; then the account, its counters, and a goodbye email. Photos it added to
+  someone else's library stay there.
+- **Left behind.** A space never used since owner links began, and not opened on the
+  device at deletion, has no link, so it can't be found; it stays as ciphertext nobody can
+  open. Backups keep encrypted copies up to 30 days ([backups.md](backups.md)).
 
 ## Photo storage
 
@@ -488,8 +515,8 @@ other accounts; see [Sharing](#sharing).
   next time the space is opened, so a space nobody opens keeps its deleted photos until
   then. Trashed photos are hidden from the photo list and from shared albums, still
   count against storage, and can be listed (`GET /api/space/trash`) only by the owner
-  and members who can edit. Moving a photo to the other space, wiping a space and
-  deleting the account still delete at once.
+  and members who can edit. Moving a photo to the other space and wiping a space still
+  delete at once, as does erasing an account once its 7-day wait is over.
 - **Connect Google Photos.** The browser signs in to Google itself (OAuth's token flow, in a
   window of its own, asking only for `photospicker.mediaitems.readonly`, so Arcafold can see
   only the photos the person picks). Google sends the access token back in the URL fragment
@@ -578,9 +605,10 @@ name, parent?, deletedAt? }`: it has a `name` rather than an album's `title`, so
   separate origin served by its own Worker with no bindings, which only Razorpay's hosts may
   reach (its CSP). The app opens it in a new tab cut off from the app's tab, and passes the
   subscription in the fragment, which the page clears. arcafold.com's own CSP is unchanged.
-- **Deleting the account** first wipes every space the device holds keys for (the open
-  one, the other one if its password was typed this session, and the one the confirming
-  password opens), then the account.
+- **Deleting the account** names every space the device holds keys for (the open one,
+  the other one if its password was typed this session, and the one the confirming
+  password opens), and the server erases them with the account 7 days later
+  ([deleting an account](#deleting-an-account)).
 
 ### Upload-only keys
 

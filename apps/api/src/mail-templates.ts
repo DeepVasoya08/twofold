@@ -204,10 +204,23 @@ export function newSignInMail(to: string, info: RequestInfo): Mail {
   );
 }
 
+/**
+ * Sent when someone deletes their account: it waits 7 days, and can be taken back until
+ * then. No link: Arcafold never emails links to sign in (the footer says so).
+ */
+export function deletionScheduledMail(to: string, deleteAt: number): Mail {
+  return compose(to, 'Your Arcafold account will be deleted', [
+    'We’re sorry to see you go.',
+    `Your account will be deleted on ${mailTime(deleteAt)}. Until then you can sign in to download your photos and files, or change your mind: open Settings and choose Recover account.`,
+    'Then your account and every photo, album and file in it are erased for good, and your plan won’t renew. Encrypted backup copies are removed within 30 days after that.',
+    'Didn’t do this? Someone used your password. Sign in, recover your account and change your password straight away.',
+  ]);
+}
+
 /** Sent once the account and everything in it is gone. */
 export function accountDeletedMail(to: string): Mail {
-  return compose(to, 'Your Arcafold account was deleted', [
-    'Your Arcafold account and everything in it has been deleted. It can’t be brought back.',
-    'If you didn’t do this, write to support@arcafold.com.',
+  return compose(to, 'Your Arcafold account has been deleted', [
+    'Your Arcafold account and everything in it have now been erased. It can’t be brought back.',
+    'Thank you for trusting us with your photos. If you ever want to come back, you can sign up again with this email at any time.',
   ]);
 }

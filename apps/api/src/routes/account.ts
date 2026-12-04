@@ -1,10 +1,9 @@
 import { Hono } from 'hono';
 
-import type { AccountStorage, DeviceList } from '@arcafold/types';
+import type { AccountStorage, DeleteAccountResponse, DeviceList } from '@arcafold/types';
 
-import { countersOf, storedBytes } from '../account-counts';
+import { storedBytes } from '../account-counts';
 import {
-  deleteAccount,
   deleteOtherSession,
   listDevices,
   storageLimit,
@@ -14,7 +13,8 @@ import {
 } from '../db';
 import { stopBillingForDeletion } from '../billing';
 import { mailSetup, sendNotice } from '../mail';
-import { accountDeletedMail } from '../mail-templates';
+import { deletionScheduledMail } from '../mail-templates';
+import { recoverAccount, scheduleDeletion } from '../account-deletion';
 import { checkProof, clientAddress } from '../proof';
 import { messages, readBody, toAccountResponse } from '../respond';
 import {
@@ -25,7 +25,7 @@ import {
   updateKeyringSchema,
   updateNameSchema,
 } from '../schemas';
-import { clearSessionCookie, requireSession } from '../session';
+import { requireSession } from '../session';
 import type { AppEnv } from '../session';
 import { planMove, tagInUse } from '../space-move';
 import { billing } from './billing';
@@ -35,6 +35,18 @@ import { email } from './email';
 export const account = new Hono<AppEnv>();
 
 account.use(requireSession);
+
+/**
+ * While the account waits to be deleted it can be read, and taken back, and nothing else:
+ * no new password, email, plan or name (docs/security.md#deleting-an-account).
+ */
+account.use(async (c, next) => {
+  const pending = c.get('account').deleteAt !== null;
+  const allowed =
+    c.req.method === 'GET' || (c.req.method === 'POST' && c.req.path.endsWith('/account/recover'));
+  if (pending && !allowed) return c.json({ error: messages.accountClosing }, 403);
+  return next();
+});
 
 account.route('/email', email);
 account.route('/billing', billing);
@@ -155,6 +167,7 @@ account.delete('/', async (c) => {
   const current = c.get('account');
   const body = await readBody(c, deleteAccountSchema);
   if (!body) return c.json({ error: messages.badRequest }, 400);
+  const now = Date.now();
   const proof = await checkProof(
     c.env.DB,
     current.email,
@@ -164,16 +177,30 @@ account.delete('/', async (c) => {
   );
   if (proof === 'throttled') return c.json({ error: messages.throttled }, 429);
   if (proof === 'wrong') return c.json({ error: messages.wrongPassword }, 403);
-  // A plan that could still charge is stopped first; if Razorpay can't be reached, the
-  // account stays, so nobody is charged for an account that no longer exists.
-  if (!(await stopBillingForDeletion(c.env, current.id, Date.now()))) {
+  // A plan that could still charge is stopped first, keeping the time already paid for; if
+  // Razorpay can't be reached, nothing changes, so nobody is charged for an account that is
+  // about to go.
+  if (!(await stopBillingForDeletion(c.env, current.id, now))) {
     return c.json({ error: messages.paymentsUnreachable }, 502);
   }
-  await deleteAccount(c.env.DB, current.id);
-  // Its storage total and counts go with it.
-  await countersOf(c.env, current.id).forget();
-  clearSessionCookie(c);
+  const deleteAt = await scheduleDeletion(
+    c.env,
+    current,
+    { spaces: body.spaces ?? [], joined: body.joined ?? [] },
+    now,
+  );
   const setup = mailSetup(c.env);
-  if (setup && current.emailVerified) await sendNotice(c, setup, accountDeletedMail(current.email));
-  return c.body(null, 204);
+  if (setup && current.emailVerified) {
+    await sendNotice(c, setup, deletionScheduledMail(current.email, deleteAt));
+  }
+  return c.json<DeleteAccountResponse>({ deleteAt });
+});
+
+/** Takes back a deletion that is still waiting: everything is as it was. */
+account.post('/recover', async (c) => {
+  if (!(await readBody(c, emptySchema))) return c.json({ error: messages.badRequest }, 400);
+  const current = c.get('account');
+  if (current.deleteAt === null) return c.json({ error: messages.badRequest }, 400);
+  await recoverAccount(c.env, current.id);
+  return c.json(toAccountResponse({ ...current, deleteAt: null }, c.env));
 });

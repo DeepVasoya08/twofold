@@ -60,6 +60,7 @@ import { ConfirmSheet } from './ConfirmSheet';
 import { FileActionsSheet, FileNameSheet } from './FileSheets';
 import { FolderActionsSheet, FolderCard, FolderNameSheet, MoveToFolderSheet } from './FolderSheets';
 import { usePickToDelete } from './use-pick-to-delete';
+import { ClosingNote } from './ClosingNote';
 
 const TILE = 48;
 const GUTTER = 16;
@@ -547,6 +548,7 @@ export function Files({
   );
   const top = (
     <View>
+      {here ? <ClosingNote item={here} /> : null}
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}

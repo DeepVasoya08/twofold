@@ -4,6 +4,7 @@ import { fromBase64Url, loginVerifier, toBase64Url } from '@arcafold/crypto/webc
 import { generateRecoveryKey, recoveryKeyToWords, unlockWithPassword } from '@arcafold/crypto';
 import type {
   AccountResponse,
+  DeleteAccountRequest,
   LoginRequest,
   SignUpRequest,
   SpaceMove,
@@ -23,6 +24,7 @@ import type { Session } from './account';
 const server = vi.hoisted(() => ({
   account: null as AccountResponse | null,
   wiped: [] as string[],
+  deletions: [] as DeleteAccountRequest[],
   codes: [] as { email: string; loginKey?: string }[],
   emailOff: false,
   signUps: [] as SignUpRequest[],
@@ -56,6 +58,7 @@ vi.mock('./api', async (importOriginal) => {
         server.account = {
           ...body,
           version: 1,
+          deleteAt: null,
           smartFeatures: null,
           emailVerified: false,
           mustVerifyEmail: true,
@@ -77,9 +80,12 @@ vi.mock('./api', async (importOriginal) => {
         server.moves.push(move);
         return server.account;
       },
-      deleteAccount: async ({ loginKey }: { loginKey: string }) => {
-        if (!(await matches(current(), loginKey))) throw new actual.ApiError(403, 'Wrong password');
-        server.account = null;
+      deleteAccount: async (body: DeleteAccountRequest) => {
+        if (!(await matches(current(), body.loginKey))) {
+          throw new actual.ApiError(403, 'Wrong password');
+        }
+        server.deletions.push(body);
+        return { deleteAt: 1 };
       },
       logOut: () => Promise.resolve(undefined),
       sendEmailCode: async (body: { email: string; loginKey?: string }) => {
@@ -120,6 +126,7 @@ vi.mock('./api', async (importOriginal) => {
 const EMAIL = 'sam@example.com';
 const MAIN = 'main password for tests';
 const PRIVATE = 'private password for tests';
+const noJoined = () => Promise.resolve([]);
 
 async function signUp(): Promise<{ session: Session; words: string }> {
   const pending = await ops.prepareSignUp({ name: ' Sam ', email: EMAIL, password: MAIN });
@@ -130,6 +137,7 @@ async function signUp(): Promise<{ session: Session; words: string }> {
 beforeEach(() => {
   server.account = null;
   server.wiped = [];
+  server.deletions = [];
   server.codes = [];
   server.emailOff = false;
   server.signUps = [];
@@ -459,26 +467,26 @@ describe('main password and recovery', { timeout: 30_000 }, () => {
 describe('deleteAccount', { timeout: 30_000 }, () => {
   it('needs a password that opens the keyring', async () => {
     const { session } = await signUp();
-    await expect(ops.deleteAccount(session, 'wrong guess here')).rejects.toThrow();
-    expect(server.wiped).toEqual([]);
-    await ops.deleteAccount(session, MAIN);
-    expect(server.account).toBeNull();
+    await expect(ops.deleteAccount(session, 'wrong guess here', noJoined)).rejects.toThrow();
+    expect(server.deletions).toEqual([]);
+    expect(await ops.deleteAccount(session, MAIN, noJoined)).toBe(1);
+    expect(server.deletions).toHaveLength(1);
   });
 
-  it('first deletes the photos of every space this device can reach', async () => {
+  it('names every space this device can reach, and what they joined, without wiping', async () => {
     const { session } = await signUp();
     const withPrivate = await ops.setPrivatePassword(session, null, PRIVATE);
     const tokens = [session.opened.space, withPrivate.otherSpace].map((space) =>
       space ? toBase64Url(space.spaceId) : '',
     );
-    const left: string[] = [];
-    await ops.deleteAccount(withPrivate, MAIN, (space) => {
-      left.push(toBase64Url(space.spaceId));
-      return Promise.resolve();
-    });
-    expect(server.wiped.sort()).toEqual(tokens.sort());
-    // Each space first leaves the libraries it joined.
-    expect(left.sort()).toEqual(tokens.sort());
+    await ops.deleteAccount(withPrivate, MAIN, (space) =>
+      Promise.resolve([`joined-by-${toBase64Url(space.spaceId)}`]),
+    );
+    const [sent] = server.deletions;
+    expect(sent?.spaces?.slice().sort()).toEqual(tokens.slice().sort());
+    expect(sent?.joined?.slice().sort()).toEqual(tokens.map((t) => `joined-by-${t}`).sort());
+    // The photos stay until the server erases the account, so it can still be recovered.
+    expect(server.wiped).toEqual([]);
   });
 });
 

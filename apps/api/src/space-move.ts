@@ -45,6 +45,7 @@ export const SPACE_TABLES = [
   'refunds',
   'refund_keys',
   'space_owners',
+  'closing_spaces',
 ] as const;
 
 /** The tags a space moves between, and its refund key sealed for the new token. */

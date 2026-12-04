@@ -22,6 +22,8 @@ export interface AccountRecord {
    * its counters (src/counters.ts). Moved there the first time the total is used.
    */
   unmovedBytes: number;
+  /** When the account will be erased, while its deletion waits; null otherwise. */
+  deleteAt: number | null;
 }
 
 interface AccountRow {
@@ -34,12 +36,13 @@ interface AccountRow {
   smart_version: number | null;
   email_verified: number;
   stored_bytes: number;
+  delete_at: number | null;
 }
 
 /** The columns every account read selects, for a query that names accounts `a`. */
 const ACCOUNT_COLUMNS =
   'a.id, a.email, a.name, a.keyring, a.version, a.smart_choice, a.smart_version, ' +
-  'a.email_verified, a.stored_bytes';
+  'a.email_verified, a.stored_bytes, a.delete_at';
 
 function smartFeaturesOf(row: AccountRow): SmartFeaturesChoice | null {
   if ((row.smart_choice !== 'on' && row.smart_choice !== 'off') || row.smart_version === null) {
@@ -58,6 +61,7 @@ function toRecord(row: AccountRow): AccountRecord {
     smartFeatures: smartFeaturesOf(row),
     emailVerified: row.email_verified === 1,
     unmovedBytes: row.stored_bytes,
+    deleteAt: row.delete_at,
   };
 }
 
@@ -75,7 +79,7 @@ export async function findAccountByEmail(
 /** Inserts an account, its keyring at a random version. Returns false if the email is taken. */
 export async function insertAccount(
   db: D1Database,
-  account: Omit<AccountRecord, 'smartFeatures' | 'unmovedBytes'>,
+  account: Omit<AccountRecord, 'smartFeatures' | 'unmovedBytes' | 'deleteAt'>,
   now: number,
 ): Promise<boolean> {
   const result = await db

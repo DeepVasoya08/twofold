@@ -1,6 +1,8 @@
 import { useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
+import { WHILE_CLOSING } from '@arcafold/core/deletion';
+
 import { useAccount, useMe } from '../app/account';
 import { useBilling } from '../app/billing';
 import { useProfile } from '../app/profile';
@@ -10,6 +12,7 @@ import { useUploads } from '../app/uploads';
 import { loadSidebarCollapsed, saveSidebarCollapsed } from '../lib/sidebar';
 import { canFillAlbum, useVault } from '../app/vault';
 import { Avatar, LockBadge, Logo, LogoMark } from './Brand';
+import { DeletionBanner } from './DeletionBanner';
 import { DownloadDialog } from './DownloadDialog';
 import { DownloadProgress } from './DownloadProgress';
 import { SearchBar } from './SearchBar';
@@ -108,7 +111,9 @@ export function AppShell({ children, uploadAlbumId }: AppShellProps) {
   // An album you can only view can't take photos, so uploads there go to your timeline.
   const target = state.albums.find((album) => album.id === uploadAlbumId);
   const uploadTarget = target && !canFillAlbum(target) ? undefined : uploadAlbumId;
-  const { lock: lockAccount } = useAccount();
+  const { lock: lockAccount, deleteAt } = useAccount();
+  // Nothing can be added while the account waits to be deleted.
+  const closing = deleteAt !== null;
   const me = useMe();
   const { photo, avatar } = useProfile();
   const hasPayments = useBilling().status?.hasPayments === true;
@@ -144,7 +149,8 @@ export function AppShell({ children, uploadAlbumId }: AppShellProps) {
           type="button"
           className="btn btn--primary btn--block shell__upload"
           onClick={openUpload}
-          title={collapsed ? 'Upload' : undefined}
+          disabled={closing}
+          title={closing ? WHILE_CLOSING : collapsed ? 'Upload' : undefined}
         >
           <Icon name="upload" size={18} />
           <span className="shell__label">Upload</span>
@@ -215,6 +221,8 @@ export function AppShell({ children, uploadAlbumId }: AppShellProps) {
             type="button"
             className="icon-btn icon-btn--accent"
             onClick={openUpload}
+            disabled={closing}
+            title={closing ? WHILE_CLOSING : undefined}
             aria-label="Upload photos or files"
           >
             <Icon name="upload" />
@@ -226,6 +234,7 @@ export function AppShell({ children, uploadAlbumId }: AppShellProps) {
         <div className="shell__search">
           <SearchBar inputRef={searchInput} />
         </div>
+        <DeletionBanner />
         <InviteRequests />
         {children}
       </main>

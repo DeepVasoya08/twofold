@@ -1,10 +1,11 @@
 import type { OpenedSlot, SlotIndex, SlotSecret, SpaceKeys } from '@arcafold/crypto';
 import type { AccountResponse, Keyring, SpaceMove } from '@arcafold/types';
 
-import { ApiError, api, spaceApi, whileMovingAway } from './api';
+import { ApiError, api, whileMovingAway } from './api';
 import { loadCrypto } from './crypto-loader';
 import { FormError } from './errors';
 import { isValidEmail } from './password';
+import { listJoined } from './sharing';
 
 /**
  * Account operations: everything that turns a password or recovery key into keys and talks
@@ -459,17 +460,20 @@ export async function openOtherSpace(session: Session, password: string): Promis
 }
 
 /**
- * Deletes the photos of every space this device holds keys for (the open one, the other one
- * if it was opened, and the one the typed password opens), leaving any libraries they
- * joined and ending their sharing, then the account. Storage isn't
- * linked to the account, so a space no key here can reach is left as unreadable ciphertext.
+ * Asks the server to delete the account in ACCOUNT_DELETE_DAYS days. Until then it's
+ * read-only and can be recovered. The tokens of every space this device holds keys for go
+ * along (the open one, the other one if it was opened, and the one the typed password
+ * opens), so the server erases those too, the private space included; and the tokens of
+ * the libraries they joined, so those memberships end with the account. Returns when the
+ * account will be erased.
  */
 export async function deleteAccount(
   session: Session,
   password: string,
-  /** Runs for each space before it is wiped: leaving the libraries it joined. */
-  beforeWipe: (space: SpaceKeys) => Promise<void> = () => Promise.resolve(),
-): Promise<void> {
+  /** The member tokens of the libraries a space joined. */
+  joinedBy: (space: SpaceKeys) => Promise<readonly string[]> = async (space) =>
+    (await listJoined(space)).map((library) => library.token),
+): Promise<number> {
   await nextFrame();
   const crypto = await loadCrypto();
   const opened = await crypto.unlockWithPassword(session.account.keyring, password);
@@ -479,11 +483,23 @@ export async function deleteAccount(
       space ? [[crypto.spaceToken(space), space] as const] : [],
     ),
   );
-  for (const [token, space] of spaces) {
-    await beforeWipe(space).catch(() => undefined);
-    await spaceApi(token).wipe();
+  const joined = new Set<string>();
+  for (const space of spaces.values()) {
+    // A list that can't be read only means those memberships outlive the account.
+    for (const token of await joinedBy(space).catch(() => [])) joined.add(token);
   }
-  await api.deleteAccount({ loginKey: crypto.toBase64Url(opened.loginKey) });
+  const { deleteAt } = await api.deleteAccount({
+    loginKey: crypto.toBase64Url(opened.loginKey),
+    spaces: [...spaces.keys()],
+    joined: [...joined],
+  });
+  return deleteAt;
+}
+
+/** Takes back a waiting deletion: the account and everything in it work again. */
+export async function recoverAccount(session: Session): Promise<Session> {
+  const account = await api.recoverAccount();
+  return { ...session, account };
 }
 
 /** How the server compares emails: no spaces around it, lower case. */

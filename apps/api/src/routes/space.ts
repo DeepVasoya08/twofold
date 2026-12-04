@@ -10,6 +10,8 @@ import {
   MAX_PENDING_INVITES,
   SPACE_HEADER,
   SPACE_MOVED_ERROR,
+  ACCOUNT_CLOSING_ERROR,
+  SPACE_CLOSING_ERROR,
   THUMB_BATCH_MAX,
 } from '@arcafold/types';
 import type {
@@ -53,6 +55,7 @@ import {
 } from '../album-share-db';
 import { releaseStorage, reserveStorage } from '../account-counts';
 import { findSessionAccount, sessionAccountFrom, sessionAccountQuery } from '../db';
+import { closingAt } from '../account-deletion';
 import { deleteFaceData } from '../face-db';
 import { messages, mustVerifyEmail, readBody } from '../respond';
 import {
@@ -197,6 +200,11 @@ const requireSpace = createMiddleware<AppEnv>(async (c, next) => {
   if (!member && !uploader && (moved?.results.length ?? 0) > 0) {
     return c.json({ error: messages.spaceMoved, code: SPACE_MOVED_ERROR }, 410);
   }
+  // An account waiting to be deleted can look and download, nothing more: not in its own
+  // spaces, nor in what it joined, nor from its phone's backup.
+  if (account.deleteAt !== null && c.req.method !== 'GET') {
+    return c.json({ error: messages.accountClosing, code: ACCOUNT_CLOSING_ERROR }, 403);
+  }
   c.set('account', account);
   c.set('session', sessionHash);
   c.set('refundKey', bytes);
@@ -313,7 +321,20 @@ const stampChanges = createMiddleware<AppEnv>(async (c, next) => {
   }
 });
 
-space.use(requireSpace, limitMemberTokens, limitWrites, stampChanges);
+/**
+ * A space whose owner's account waits to be deleted takes no more changes from its members
+ * either, so nothing is added that is about to be erased.
+ */
+const refuseWhileClosing = createMiddleware<AppEnv>(async (c, next) => {
+  if (c.req.method !== 'GET' && c.get('member') !== null) {
+    if ((await closingAt(c.env, c.get('space'))) !== null) {
+      return c.json({ error: messages.spaceClosing, code: SPACE_CLOSING_ERROR }, 403);
+    }
+  }
+  return next();
+});
+
+space.use(requireSpace, limitMemberTokens, refuseWhileClosing, limitWrites, stampChanges);
 
 // People are kept per space like everything else, and only for its owner.
 space.route('/', people);
@@ -1094,12 +1115,13 @@ space.delete('/members/:id', requireOwner, async (c) => {
 });
 
 /** What this member's token may do. The owner's own token isn't a membership. */
-space.get('/membership', (c) => {
+space.get('/membership', async (c) => {
   const access = c.get('access');
   if (c.get('member') === null || access === 'upload') {
     return c.json({ error: messages.badRequest }, 400);
   }
-  return c.json<MembershipResponse>({ access });
+  const closesAt = await closingAt(c.env, c.get('space'));
+  return c.json<MembershipResponse>(closesAt === null ? { access } : { access, closesAt });
 });
 
 /**
@@ -1114,7 +1136,8 @@ space.get('/stamp', async (c) => {
     album !== null && member !== null
       ? await albumStamp(c.env.DB, c.get('space'), album, member)
       : await readStamp(c.env.DB, c.get('space'));
-  return c.json<StampResponse>({ stamp });
+  const closesAt = await closingAt(c.env, c.get('space'));
+  return c.json<StampResponse>(closesAt === null ? { stamp } : { stamp, closesAt });
 });
 
 /** A member leaves: their own token stops working. */

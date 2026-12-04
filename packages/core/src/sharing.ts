@@ -848,11 +848,21 @@ export async function joinedStatus(
   library: Pick<JoinedLibrary, 'token' | 'album'>,
   makeApi: (token: string) => SpaceApi = spaceApi,
 ): Promise<MemberAccess | 'gone'> {
+  const state = await joinedState(library, makeApi);
+  return state === 'gone' ? 'gone' : state.access;
+}
+
+/** joinedStatus, plus when the library closes if its owner is deleting their account. */
+async function joinedState(
+  library: Pick<JoinedLibrary, 'token' | 'album'>,
+  makeApi: (token: string) => SpaceApi,
+): Promise<{ access: MemberAccess; closesAt?: number } | 'gone'> {
   return makeApi(library.token)
     .membership()
     .then(
-      ({ access }) => access,
-      (error: unknown) => (error instanceof ApiError && error.status === 400 ? 'gone' : 'view'),
+      ({ access, closesAt }) => (closesAt === undefined ? { access } : { access, closesAt }),
+      (error: unknown) =>
+        error instanceof ApiError && error.status === 400 ? 'gone' : { access: 'view' as const },
     );
 }
 
@@ -863,14 +873,14 @@ export async function joinedStatus(
 export async function listStillJoined(
   space: SpaceKeys,
   makeApi: (token: string) => SpaceApi = spaceApi,
-): Promise<(JoinedLibrary & { access: MemberAccess })[]> {
+): Promise<(JoinedLibrary & { access: MemberAccess; closesAt?: number })[]> {
   const checked = await Promise.all(
     (await listJoined(space, makeApi)).map(async (library) => ({
       library,
-      status: await joinedStatus(library, makeApi),
+      state: await joinedState(library, makeApi),
     })),
   );
-  const gone = checked.filter(({ status }) => status === 'gone');
+  const gone = checked.filter(({ state }) => state === 'gone');
   if (gone.length > 0) {
     const crypto = await loadCrypto();
     const own = makeApi((await crypto.ownerAccess(space)).token);
@@ -878,8 +888,8 @@ export async function listStillJoined(
       gone.map(({ library }) => own.removeJoined(library.id).catch(() => undefined)),
     );
   }
-  return checked.flatMap(({ library, status }) =>
-    status === 'gone' ? [] : [{ ...library, access: status }],
+  return checked.flatMap(({ library, state }) =>
+    state === 'gone' ? [] : [{ ...library, ...state }],
   );
 }
 
@@ -926,9 +936,11 @@ async function sharedSources(
       id: library.id,
       name: library.name,
       store,
-      editable: Promise.resolve(library.access === 'edit'),
+      // A library about to be erased with its owner's account takes nothing new.
+      editable: Promise.resolve(library.access === 'edit' && library.closesAt === undefined),
     };
     if (library.album) source.album = true;
+    if (library.closesAt !== undefined) source.closesAt = library.closesAt;
     return source;
   });
 }
