@@ -38,6 +38,10 @@ const STATIC_APP_PATHS: ReadonlySet<string> = new Set([
   '/move-from-google-photos',
   '/move-from-icloud',
   '/store-id-documents',
+  '/share-photos-privately',
+  '/arcafold-vs-google-photos',
+  '/arcafold-vs-ente',
+  '/arcafold-vs-proton-drive',
 ]);
 
 /** A random name in an address (see `addresses.ts` in the web app): 22 base64url characters. */

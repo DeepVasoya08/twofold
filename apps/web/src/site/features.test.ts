@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
+import { isAppPath } from '@arcafold/core/app-paths';
+
 import { matchRoute, paths } from '../app/routes';
 import { FEATURE_SLUGS, featurePage, featurePages } from './features';
 import { publicPages } from './pages';
@@ -20,6 +22,8 @@ function allText(slug: (typeof FEATURE_SLUGS)[number]): string {
       ...(section.bullets ?? []),
     ]),
     ...page.goodToKnow,
+    // Only Arcafold's side of a comparison: the other service's facts are theirs to state.
+    ...(page.comparison?.rows.map((row) => row.arcafold) ?? []),
   ].join('\n');
 }
 
@@ -28,6 +32,8 @@ describe('feature pages', () => {
     for (const slug of FEATURE_SLUGS) {
       expect(paths.feature(slug)).toBe(`/${slug}`);
       expect(matchRoute(`/${slug}`)).toEqual({ name: 'feature', slug });
+      // The Worker answers paths it doesn't know with a 404.
+      expect(isAppPath(`/${slug}`)).toBe(true);
       expect(publicPages.some((page) => page.feature === slug && page.path === `/${slug}`)).toBe(
         true,
       );
@@ -58,6 +64,26 @@ describe('feature pages', () => {
     for (const page of featurePages) {
       expect(page.related).not.toContain(page.slug);
       for (const other of page.related) expect(FEATURE_SLUGS).toContain(other);
+    }
+  });
+
+  it('backs every comparison with sources, a check date and where the other one wins', () => {
+    const comparisons = featurePages.filter((page) => page.comparison !== undefined);
+    expect(comparisons.map((page) => page.slug)).toEqual([
+      'arcafold-vs-google-photos',
+      'arcafold-vs-ente',
+      'arcafold-vs-proton-drive',
+    ]);
+    for (const { comparison } of comparisons) {
+      if (!comparison) continue;
+      expect(comparison.checkedOn).toMatch(/^\d{1,2} [A-Z][a-z]+ \d{4}$/);
+      expect(comparison.sources.length).toBeGreaterThan(0);
+      for (const source of comparison.sources) expect(source.href).toMatch(/^https:\/\//);
+      expect(comparison.otherWins.length).toBeGreaterThan(0);
+      // Arcafold's weak spots are in the table, not left out.
+      expect(comparison.rows.map((row) => row.label)).toEqual(
+        expect.arrayContaining(['Videos', 'Storage before paying']),
+      );
     }
   });
 });

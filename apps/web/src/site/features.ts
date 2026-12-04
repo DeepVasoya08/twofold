@@ -10,6 +10,10 @@ export const FEATURE_SLUGS = [
   'move-from-google-photos',
   'move-from-icloud',
   'store-id-documents',
+  'share-photos-privately',
+  'arcafold-vs-google-photos',
+  'arcafold-vs-ente',
+  'arcafold-vs-proton-drive',
 ] as const;
 
 export type FeatureSlug = (typeof FEATURE_SLUGS)[number];
@@ -25,6 +29,28 @@ export interface FeatureSection {
   paragraphs: readonly string[];
   bullets?: readonly string[];
   link?: FeatureLink;
+}
+
+/** One line of a comparison table: what Arcafold does, and what the other service does. */
+export interface ComparisonRow {
+  label: string;
+  arcafold: string;
+  other: string;
+}
+
+/**
+ * A side-by-side with another service. Its facts come from that service's own pages or
+ * independent ones, listed in `sources` and checked on `checkedOn`; recheck them before
+ * changing the page, since other services change their plans.
+ */
+export interface Comparison {
+  other: string;
+  /** "4 December 2026": when the other service's facts were last checked. */
+  checkedOn: string;
+  rows: readonly ComparisonRow[];
+  /** Where the other service is the better choice, said plainly. */
+  otherWins: readonly string[];
+  sources: readonly FeatureLink[];
 }
 
 export interface FeaturePage {
@@ -45,6 +71,7 @@ export interface FeaturePage {
   goodToKnow: readonly string[];
   /** Other feature pages worth reading next. */
   related: readonly FeatureSlug[];
+  comparison?: Comparison;
 }
 
 const pages: readonly Omit<FeaturePage, 'path'>[] = [
@@ -246,6 +273,251 @@ const pages: readonly Omit<FeaturePage, 'path'>[] = [
       'Files count towards the same storage as your photos.',
     ],
     related: ['hidden-photo-vault', 'move-from-google-photos'],
+  },
+  {
+    slug: 'share-photos-privately',
+    title: 'Share photos privately, end-to-end encrypted · Arcafold',
+    description:
+      'Share your whole library or one album with people you choose. View only or add and edit, and a four-word check before anything is shared.',
+    navLabel: 'Share photos privately',
+    eyebrow: 'Sharing',
+    heading: 'Share photos with only the people you choose',
+    lede: 'Sending photos in a chat squeezes them and leaves copies everywhere. Arcafold shares them from your library, still end-to-end encrypted, with people you invite yourself.',
+    sections: [
+      {
+        heading: 'Your whole library, or just one album',
+        paragraphs: [
+          'Invite someone to everything, or to one album, folder or file. Photos added to a shared album later show up for them too.',
+        ],
+      },
+      {
+        heading: 'View only, or add and edit',
+        paragraphs: [
+          'Choose what they can do when you invite them. View only lets them look and download. Add and edit also lets them add photos, favorite and organize. You can change it, or stop sharing, at any time.',
+        ],
+      },
+      {
+        heading: 'A four-word check before anything is shared',
+        paragraphs: [
+          'Send an invite link, or a code to type in. When they accept, you both see the same four words. Check them together, by call or in person, and only then press They match, share. Nothing is shared before that.',
+        ],
+        bullets: [
+          'The words prove the person who accepted is the person you invited, not someone who got hold of the link.',
+          'An invite can be accepted for 7 days, and you can cancel it any time before.',
+        ],
+      },
+      {
+        heading: 'Still encrypted when shared',
+        paragraphs: [
+          'Shared photos stay end-to-end encrypted. The people you share with get access to them, and we still can’t open them.',
+        ],
+        link: { label: 'How the encryption works', href: '/#how' },
+      },
+      {
+        heading: 'Your private space stays separate',
+        paragraphs: [
+          'Sharing your library never shares your private space. If you want to share something from it, you share it from inside the private space, on its own.',
+        ],
+        link: { label: 'About the private space', href: '/hidden-photo-vault' },
+      },
+    ],
+    goodToKnow: [
+      'The people you share with need an Arcafold account. There are no public links that anyone can open.',
+      'Anyone you share with can download what they can see, so share only with people you trust.',
+      'Videos can’t be stored or shared yet.',
+    ],
+    related: ['hidden-photo-vault', 'arcafold-vs-google-photos'],
+  },
+  {
+    slug: 'arcafold-vs-google-photos',
+    title: 'Arcafold vs Google Photos: an honest comparison · Arcafold',
+    description:
+      'How Arcafold and Google Photos differ on encryption, who can see your photos, storage, videos and price, and when Google Photos is the better pick.',
+    navLabel: 'Arcafold vs Google Photos',
+    eyebrow: 'Compare',
+    heading: 'Arcafold vs Google Photos',
+    lede: 'Google Photos is excellent at what it does, and it does it by reading your photos. Arcafold does less, and can’t read them. Here’s the difference, including where Google is the better choice.',
+    sections: [
+      {
+        heading: 'Who can see your photos',
+        paragraphs: [
+          'Google Photos keeps your library readable on Google’s servers, which is how it groups faces and searches for you there. Arcafold encrypts every photo on your device before upload, and does its search and face grouping on your device too, so our servers only ever hold files they can’t open.',
+        ],
+      },
+      {
+        heading: 'Moving over is easy',
+        paragraphs: [
+          'Pick photos straight from Google Photos, or import a Takeout export with its albums and favorites. Nothing is deleted at Google.',
+        ],
+        link: { label: 'Move from Google Photos', href: '/move-from-google-photos' },
+      },
+    ],
+    goodToKnow: [
+      'Arcafold has no password reset. Keep your recovery key safe, or a lost password means a lost library.',
+      'Arcafold can’t store videos yet, so you may want to keep videos where they are for now.',
+    ],
+    related: ['move-from-google-photos', 'arcafold-vs-ente'],
+    comparison: {
+      other: 'Google Photos',
+      checkedOn: '4 December 2026',
+      rows: [
+        {
+          label: 'End-to-end encrypted',
+          arcafold: 'Yes, every photo, preview, album and date',
+          other: 'No. Google can read what’s stored',
+        },
+        {
+          label: 'Face grouping and search',
+          arcafold: 'Worked out on your device',
+          other: 'Worked out by Google from your photos',
+        },
+        {
+          label: 'Hidden photos',
+          arcafold: 'A separate private space with its own password',
+          other: 'Locked Folder',
+        },
+        { label: 'Videos', arcafold: 'Not yet', other: 'Yes' },
+        {
+          label: 'Storage before paying',
+          arcafold: '1 GB',
+          other: '15 GB, shared with Gmail and Drive',
+        },
+        {
+          label: 'Paying',
+          arcafold: 'In rupees, by UPI AutoPay, card or netbanking',
+          other: 'Google One, in rupees',
+        },
+        {
+          label: 'Documents next to photos',
+          arcafold: 'Yes, in Files, sorted on your device',
+          other: 'In Google Drive, a separate app',
+        },
+      ],
+      otherWins: [
+        'You want videos backed up today.',
+        'You want the most storage for the least money: Google One costs less per gigabyte.',
+        'You want Google to find and suggest things across your photos for you.',
+      ],
+      sources: [
+        {
+          label: 'privacytools.io on Google Photos',
+          href: 'https://privacytools.io/alternatives/to/google-photos',
+        },
+        { label: 'Tuta on Google Photos', href: 'https://tuta.com/blog/google-photos-alternative' },
+        {
+          label: 'Google: how your storage works',
+          href: 'https://support.google.com/accounts/answer/9312312',
+        },
+      ],
+    },
+  },
+  {
+    slug: 'arcafold-vs-ente',
+    title: 'Arcafold vs Ente Photos: an honest comparison · Arcafold',
+    description:
+      'Arcafold and Ente both encrypt photos on your device. How they differ on hidden spaces, documents, videos, storage and price, and when Ente fits better.',
+    navLabel: 'Arcafold vs Ente',
+    eyebrow: 'Compare',
+    heading: 'Arcafold vs Ente Photos',
+    lede: 'Ente and Arcafold are built the same way at heart: photos are encrypted on your device, and search and faces are worked out there too. The differences are in what each one adds on top.',
+    sections: [
+      {
+        heading: 'What Arcafold adds',
+        paragraphs: [
+          'A second password that opens a separate private space from the same unlock box, with nothing in your library pointing to it. Documents live in Files next to your photos, sorted on your device. Invites are confirmed with a four-word check before anything is shared.',
+        ],
+        link: { label: 'About the private space', href: '/hidden-photo-vault' },
+      },
+    ],
+    goodToKnow: [
+      'Neither service can reset your password. Keep your recovery key safe with either.',
+      'Ente’s details here come from Ente’s own pages, checked on the date below. Check them yourself before you choose.',
+    ],
+    related: ['hidden-photo-vault', 'arcafold-vs-proton-drive'],
+    comparison: {
+      other: 'Ente',
+      checkedOn: '4 December 2026',
+      rows: [
+        { label: 'End-to-end encrypted', arcafold: 'Yes', other: 'Yes' },
+        { label: 'Search and faces on your device', arcafold: 'Yes', other: 'Yes' },
+        {
+          label: 'Documents next to photos',
+          arcafold: 'Yes, in Files',
+          other: 'In Ente Locker, a separate app',
+        },
+        { label: 'Videos', arcafold: 'Not yet', other: 'Yes' },
+        { label: 'Storage before paying', arcafold: '1 GB', other: '10 GB' },
+        { label: 'Family plan', arcafold: 'No', other: 'Yes, up to 6 people' },
+        { label: 'Public share links', arcafold: 'No, invites only', other: 'Yes' },
+      ],
+      otherWins: [
+        'You want videos backed up, or more storage before paying.',
+        'You want a family plan, or links anyone can open.',
+        'You want open source code you can read and run yourself.',
+      ],
+      sources: [
+        {
+          label: 'Ente vs Proton Drive (Ente)',
+          href: 'https://ente.com/compare/ente-vs-proton-drive-photos/',
+        },
+        {
+          label: 'Best Google Photos alternatives (Ente)',
+          href: 'https://ente.com/compare/best-google-photos-alternatives-in-2026/',
+        },
+      ],
+    },
+  },
+  {
+    slug: 'arcafold-vs-proton-drive',
+    title: 'Arcafold vs Proton Drive for photos · Arcafold',
+    description:
+      'Arcafold and Proton Drive both keep photos end-to-end encrypted. How they differ on photo features, videos and storage, honestly.',
+    navLabel: 'Arcafold vs Proton Drive',
+    eyebrow: 'Compare',
+    heading: 'Arcafold vs Proton Drive for photos',
+    lede: 'Proton Drive is encrypted cloud storage that also backs up photos, as part of Proton’s mail, VPN and password apps. Arcafold is a photo library first. Both encrypt on your device.',
+    sections: [
+      {
+        heading: 'A photo library first',
+        paragraphs: [
+          'Arcafold is built around photos: a timeline, albums, favorites, search by what’s in a photo, and people grouped by face, all worked out on your device. Documents sit next to them in Files.',
+        ],
+        link: { label: 'Move from Google Photos', href: '/move-from-google-photos' },
+      },
+    ],
+    goodToKnow: [
+      'Proton’s details here come from Proton’s own page, checked on the date below. Check them yourself before you choose.',
+    ],
+    related: ['arcafold-vs-ente', 'hidden-photo-vault'],
+    comparison: {
+      other: 'Proton Drive',
+      checkedOn: '4 December 2026',
+      rows: [
+        { label: 'End-to-end encrypted', arcafold: 'Yes', other: 'Yes' },
+        {
+          label: 'Search by what’s in a photo, and faces',
+          arcafold: 'Yes, on your device',
+          other: 'Filters and a timeline',
+        },
+        { label: 'Videos', arcafold: 'Not yet', other: 'Yes' },
+        { label: 'Storage before paying', arcafold: '1 GB', other: '5 GB' },
+        {
+          label: 'Comes with',
+          arcafold: 'Photos and documents',
+          other: 'Part of Proton, alongside Mail, VPN and Pass',
+        },
+      ],
+      otherWins: [
+        'You already pay for Proton, or want mail, VPN and passwords from one company.',
+        'You want videos backed up, or more storage before paying.',
+      ],
+      sources: [
+        {
+          label: 'Proton Drive for photos (Proton)',
+          href: 'https://proton.me/drive/google-photos-alternative',
+        },
+      ],
+    },
   },
 ];
 

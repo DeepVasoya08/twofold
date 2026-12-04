@@ -23,6 +23,10 @@ describe('prerender', () => {
       'move-from-google-photos.html',
       'move-from-icloud.html',
       'store-id-documents.html',
+      'share-photos-privately.html',
+      'arcafold-vs-google-photos.html',
+      'arcafold-vs-ente.html',
+      'arcafold-vs-proton-drive.html',
       'sitemap.xml',
       'robots.txt',
       '.well-known/security.txt',
@@ -90,5 +94,13 @@ describe('prerender', () => {
     for (const name of ['index.html', 'privacy.html', 'help.html', 'store-id-documents.html']) {
       for (const page of featurePages) expect(file(name).content).toContain(`href="${page.path}"`);
     }
+  });
+
+  it('shows a comparison’s table, where the other one wins and its sources', () => {
+    const { content } = file('arcafold-vs-ente.html');
+    expect(content).toContain('<table class="guide__table">');
+    expect(content).toContain('Where Ente is the better choice');
+    expect(content).toContain('href="https://ente.com/compare/ente-vs-proton-drive-photos/"');
+    expect(content).toContain('checked on 4 December 2026');
   });
 });
