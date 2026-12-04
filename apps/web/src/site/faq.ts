@@ -23,7 +23,7 @@ export const faq: readonly { question: string; answer: string }[] = [
   {
     question: 'Do I need to install anything?',
     answer:
-      'No. Arcafold runs in your browser on your phone or computer. Encryption happens right there in the browser.',
+      'No. Arcafold runs in your browser on your phone or computer. Encryption happens right there in the browser. Android and iPhone apps are coming soon.',
   },
   {
     question: 'Are there ads or tracking?',

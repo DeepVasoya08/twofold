@@ -16,8 +16,6 @@ uploads included, so it never undoes one.
 Arcafold presents itself as a private, end-to-end encrypted photo library for anyone. Sharing
 exists but is low-key (Settings → Sharing).
 
-![Library](screenshots/desktop-gallery.png)
-
 ## Two passwords, two spaces
 
 - The **main password** opens the main library: everyday uploads and backups.
@@ -588,6 +586,11 @@ photo for a moment, then fades. The maths is in `lib/zoom.ts`, the gestures in `
   an album shared with "Estrella" with the four-word check. Its
   FAQ (`site/faq.ts`) is honest about the trade-offs: no password reset, no recovery for the
   private space, 1 GB per account.
+- The phone apps aren't out yet, so the landing page says so plainly in one place: a note in
+  the closing arch (`#apps`, "Apps" with a "Soon" tag in the header and footer) reads
+  "Android and iPhone apps are coming soon. Get started in your browser today." The FAQ's
+  "Do I need to install anything?" says the same. No store badges, links or dates until
+  the apps are actually in the stores.
 - The Privacy Policy and Terms of Use (`screens/Privacy.tsx`, `screens/Terms.tsx`) describe
   the real design. Details only the operator can give (legal name, contact email,
   jurisdiction, effective date) live in `legal/details.ts`; while any is
@@ -700,21 +703,3 @@ photo for a moment, then fades. The maths is in `lib/zoom.ts`, the gestures in `
 - No password is kept anywhere: it is turned into keys inside `@arcafold/core/account` and
   dropped. Keys live only in React state and are dropped on lock, sign-out and reload,
   along with every decrypted photo (the vault provider is remounted).
-
-## Screenshots
-
-| Desktop                                                        | Desktop                                                       |
-| -------------------------------------------------------------- | ------------------------------------------------------------- |
-| ![Welcome](screenshots/desktop-welcome.png)                    | ![Sign up](screenshots/desktop-signup.png)                    |
-| ![Unlock](screenshots/desktop-unlock.png)                      | ![Albums](screenshots/desktop-albums.png)                     |
-| ![Album](screenshots/desktop-album.png)                        | ![Viewer](screenshots/desktop-viewer.png)                     |
-| ![Move](screenshots/desktop-move-dialog.png)                   | ![Settings](screenshots/desktop-settings.png)                 |
-| ![Share](screenshots/desktop-share.png)                        | ![Dark mode](screenshots/desktop-gallery-dark.png)            |
-| ![Private space](screenshots/desktop-private-gallery.png)      | ![Private settings](screenshots/desktop-private-settings.png) |
-| ![Private, dark](screenshots/desktop-private-gallery-dark.png) |                                                               |
-
-Phones:
-
-![Onboarding on a phone](screenshots/mobile-onboarding.png)
-![The library on a phone](screenshots/mobile-library.png)
-![The private space on a phone](screenshots/mobile-private.png)
