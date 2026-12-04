@@ -273,12 +273,13 @@ export function Privacy() {
         We keep your account information for as long as you have an account. You can delete your
         account in Settings. It waits 7 days, so you can still download everything or change your
         mind, and then we erase your account, its sessions, and every library that belongs to it, a
-        private space included. Photos you added to someone else’s library stay with them. Encrypted
-        data we can’t tie to your account (a library never opened since we began keeping the sealed
-        records below) can’t be decrypted by anyone, and may stay in storage. Payment records are
-        kept after your account is deleted, for as long as tax and accounting law requires (up to 8
-        years), without your email or name. Deleted data can also remain for up to 30 days in our
-        backups and our provider’s, which hold the same encrypted data and are themselves encrypted.
+        private space included. Photos you added to someone else’s library stay with them and count
+        toward their storage. Encrypted data we can’t tie to your account (a library never opened
+        since we began keeping the sealed records below) can’t be decrypted by anyone, and may stay
+        in storage. Payment records are kept after your account is deleted, for as long as tax and
+        accounting law requires (up to 8 years), without your email or name. Deleted data can also
+        remain for up to 30 days in our backups and our provider’s, which hold the same encrypted
+        data and are themselves encrypted.
       </p>
 
       <h2>Your rights</h2>

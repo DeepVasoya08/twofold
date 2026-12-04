@@ -1,4 +1,5 @@
 import { fromBase64Url, sha256, toBase64Url } from '@arcafold/crypto/webcrypto';
+import type { OwnerLinkKey } from '@arcafold/crypto/webcrypto';
 
 import { ACCOUNT_DELETE_DAYS } from '@arcafold/types';
 
@@ -14,11 +15,14 @@ import {
   linkSpace,
   openClosing,
   openJoined,
+  ownerOfSpace,
   sealClosing,
   sealJoined,
+  sealUploader,
   spacesOwnedBy,
   unlinkSpace,
   uploaderOf,
+  uploadsBy,
 } from './owner-links';
 import { deleteSearchData } from './routes/search';
 import { deleteSharing } from './share-db';
@@ -173,6 +177,37 @@ async function eraseSpace(env: Env, space: string, accountId: string): Promise<v
   await unlinkSpace(env.DB, space);
 }
 
+/**
+ * Gives what the account added to someone else's library to that library's owner: each photo
+ * is marked as the owner's (its uploader link names the owner and it loses its refund tag, so
+ * deleting it gives the storage to the owner) and its storage counts against the owner from
+ * now on, as if they had uploaded it. A library with no owner link stays as it is.
+ */
+async function handOverUploads(
+  env: Env,
+  key: OwnerLinkKey,
+  space: string,
+  accountId: string,
+): Promise<void> {
+  const owner = await ownerOfSpace(env.DB, key, space);
+  if (owner === null || owner === accountId) return;
+  const uploads = await uploadsBy(env.DB, key, space, accountId);
+  if (uploads.length === 0) return;
+  for (let start = 0; start < uploads.length; start += BATCH) {
+    const page = uploads.slice(start, start + BATCH);
+    await env.DB.batch(
+      await Promise.all(
+        page.map(async (photo) =>
+          env.DB.prepare(
+            'UPDATE photos SET uploader = ?, refund_tag = NULL WHERE space = ? AND id = ?',
+          ).bind(await sealUploader(env, photo.blob, owner, photo.uploadedAt), space, photo.id),
+        ),
+      ),
+    );
+  }
+  await countersOf(env, owner).add(uploads.reduce((total, photo) => total + photo.size, 0));
+}
+
 /** Erases the account and everything it owns, then says goodbye by email. */
 export async function eraseAccount(env: Env, accountId: string): Promise<void> {
   const row = await env.DB.prepare(
@@ -184,14 +219,22 @@ export async function eraseAccount(env: Env, accountId: string): Promise<void> {
   if (!row) return;
   const key = await linkKey(env);
   for (const space of await ownedSpaces(env, accountId)) await eraseSpace(env, space, accountId);
-  // What it joined: those members are gone from the libraries they were in.
+  // What it joined: those members are gone from the libraries they were in, and what they
+  // added there becomes the library owner's, storage included.
   const joined = key && row.joined ? await openJoined(key, accountId, row.joined) : [];
+  const joinedSpaces = new Set<string>();
   for (const hash of joined) {
     const member = await env.DB.prepare('SELECT space FROM members WHERE token_hash = ?')
       .bind(hash)
       .first<{ space: string }>();
     await env.DB.prepare('DELETE FROM members WHERE token_hash = ?').bind(hash).run();
-    if (member) await bumpStamp(env.DB, member.space);
+    if (member) {
+      joinedSpaces.add(member.space);
+      await bumpStamp(env.DB, member.space);
+    }
+  }
+  if (key) {
+    for (const space of joinedSpaces) await handOverUploads(env, key, space, accountId);
   }
   await deleteAccount(env.DB, accountId);
   await countersOf(env, accountId).forget();

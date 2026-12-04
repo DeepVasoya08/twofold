@@ -210,7 +210,7 @@ describe('deleting an account', () => {
     expect((await kim.request('GET', '/space/membership')).status).toBe(400);
   });
 
-  it('keeps what it added to someone else’s library there, and ends its membership', async () => {
+  it('hands what it added to someone else’s library to that library’s owner', async () => {
     const kimSpace = newId();
     await upload(using(kim, kimSpace));
     const samMember = newId();
@@ -221,14 +221,22 @@ describe('deleting an account', () => {
       access: 'edit',
     };
     expect((await kim.request('POST', '/space/members', member)).status).toBe(201);
-    await upload(using(sam, samMember));
+    const samsPhoto = await upload(using(sam, samMember));
     expect(count('photos')).toBe(3);
+    const kimId = accountId('kim@example.com');
+    expect(counters.stored(kimId)).toBe(1100);
 
     await deleteSam({ joined: [samMember] });
     await eraseDueAccounts(env, START + DELETE_WAIT_MS);
-    // Kim's library keeps both photos, Sam's among them; Sam is no longer a member.
+    // Kim's library keeps both photos, Sam's among them, and now pays for both.
     expect(count('photos')).toBe(2);
     expect(count('members')).toBe(0);
+    expect(counters.stored(kimId)).toBe(2200);
+
+    // Deleting it gives its storage back to Kim, as with Kim's own photos.
+    const gone = await using(kim, kimSpace).request('DELETE', `/space/photos/${samsPhoto}`, {});
+    expect(gone.status).toBe(204);
+    expect(counters.stored(kimId)).toBe(1100);
   });
 
   it('says so in the membership of a library that isn’t closing', async () => {
