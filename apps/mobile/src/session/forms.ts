@@ -76,3 +76,19 @@ export function wrongOtherPassword(space: Space): string {
     ? 'That isn’t your main password.'
     : 'That password doesn’t open a private space. You can set one up at arcafold.com.';
 }
+
+/**
+ * How a password box types: hidden as dots, or shown with the eye button. Shown, it stays a
+ * password box to the keyboard (Android's visible-password type), so keyboards don't learn
+ * its words or suggest them later, which could give away a private password. Autocorrect is
+ * off either way.
+ */
+export function passwordInputProps(shown: boolean): {
+  secureTextEntry: boolean;
+  autoCorrect: false;
+  keyboardType?: 'visible-password';
+} {
+  return shown
+    ? { secureTextEntry: false, autoCorrect: false, keyboardType: 'visible-password' }
+    : { secureTextEntry: true, autoCorrect: false };
+}

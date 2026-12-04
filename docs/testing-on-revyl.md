@@ -15,9 +15,10 @@ an Arcafold build, tap through it and take screenshots. First run: 2026-11-23, A
   stopping", `couldn't find DSO to load: libreactnative.so` in the logs). Build with
   `-PreactNativeArchitectures=arm64-v8a,x86_64` (see [mobile.md](mobile.md)); the same APK
   still works on phones.
-- For screenshots, a test build with `FLAG_SECURE` taken out of
-  `apps/mobile/modules/secure-screen` (local change only, never committed). With it, every
-  screenshot of the app is black.
+- Screenshots: since December 2026 Revyl's `device screenshot` captures the emulator
+  itself, so it shows the app even with `FLAG_SECURE` on, and it can't be used to check
+  that screenshots are blocked (check that on a real phone). `device hierarchy` gives the
+  on-screen text and positions, which is enough to tap through the app.
 
 Check an APK before uploading: every `.so` under `lib/arm64-v8a/` should also be under
 `lib/x86_64/` (`unzip -l app.apk 'lib/*'`).

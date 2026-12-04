@@ -18,7 +18,7 @@ import { passwordStrength } from '@arcafold/core/password';
 
 import eyeOff from '../../assets/eye-off.png';
 import eye from '../../assets/eye.png';
-import { strengthTone } from '../session/forms';
+import { passwordInputProps, strengthTone } from '../session/forms';
 import { fonts } from '../theme';
 import { ArchArt, LogoMark } from './brand';
 import { usePalette } from './theme';
@@ -117,9 +117,8 @@ export function Field({
           accessibilityLabel={label}
           placeholderTextColor={palette.muted}
           style={[styles.input, { color: palette.text }]}
-          secureTextEntry={secure && !shown}
-          autoCorrect={secure ? false : input.autoCorrect}
           {...input}
+          {...(secure ? passwordInputProps(shown) : {})}
         />
         {secure ? (
           <Pressable

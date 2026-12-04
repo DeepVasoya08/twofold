@@ -22,7 +22,9 @@ or a native module.
   use the shared account code, so the same single password field opens either space. The
   unlock box and the move sheet are kept out of Android's autofill (`KEEP_FROM_AUTOFILL` in
   `session/forms.ts`), so no password manager offers to save the private password typed
-  there; sign-in still offers autofill. Keys live in memory only. The session cookie is kept across launches (`session/kept-session.ts`,
+  there; sign-in still offers autofill. The eye button that shows a password keeps the box
+  a password box to the keyboard (`passwordInputProps`, Android's visible-password type), so
+  keyboards don't learn or suggest a shown password. Keys live in memory only. The session cookie is kept across launches (`session/kept-session.ts`,
   `expo-secure-store`, encrypted with a keystore key), so a closed app opens at the lock
   screen, after checking the session is still good; signed out from another device meanwhile,
   it opens at sign-in. Signing out forgets it. The last email that signed in is kept in the
@@ -371,7 +373,11 @@ or a native module.
   is written to disk. The photo half loads the fast way and falls back to the low-memory way.
 - Screenshots: `modules/secure-screen` marks the window `FLAG_SECURE` as Android creates it,
   so screenshots and recordings come out black and the app switcher shows a blank card. The
-  recovery key is never put on the clipboard.
+  same module hides other apps' floating windows over Arcafold (Android 12+; older Android
+  ignores touches that came through another app's window) and marks the screen as
+  sensitive to accessibility services (Android 14+), so only real accessibility tools such
+  as TalkBack can read it. The release build blocks `SYSTEM_ALERT_WINDOW`, which Expo's
+  template adds. The recovery key is never put on the clipboard.
 - Plans: Settings shows the account's plan next to its storage ("Storage used · Plus plan"),
   and a note when the plan ends without renewing, a renewal failed, or the account is over
   the Free plan's limit after a plan ended (uploads paused, and the date its newest uploads go;
