@@ -582,7 +582,7 @@ export function Welcome() {
         {mockOption === 'b' && <AppsSection />}
         {mockOption === 'e' && <PocketSection photos={[...phonePhotos, ...phonePhotos.slice(0, 6)]} />}
 
-        <section className="closing">
+        <section id={mockOption === 'f' ? 'apps-soon' : undefined} className="closing">
           <div className="closing__arch">
             <LogoMark size={52} />
             <h2 className="section-title">Start your private photo library.</h2>
