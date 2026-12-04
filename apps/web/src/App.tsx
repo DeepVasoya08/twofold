@@ -23,6 +23,7 @@ import { Person } from './screens/Person';
 import { PhotoViewer } from './screens/PhotoViewer';
 import { Privacy } from './screens/Privacy';
 import { ChoosePlan } from './screens/ChoosePlan';
+import { Feature } from './screens/Feature';
 import { Help } from './screens/Help';
 import { SupportTicket } from './screens/SupportTicket';
 import { Payments } from './screens/Payments';
@@ -38,9 +39,10 @@ import { SpeedTest } from './screens/SpeedTest';
 import { Terms } from './screens/Terms';
 import { Unlock } from './screens/Unlock';
 import { Welcome } from './screens/Welcome';
+import { featurePage } from './site/features';
 import { isPublicRoute, publicPage } from './site/pages';
 
-const titles: Record<Route['name'], string> = {
+const titles: Record<Exclude<Route['name'], 'feature'>, string> = {
   welcome: publicPage('welcome').title,
   privacy: publicPage('privacy').title,
   help: publicPage('help').title,
@@ -87,6 +89,8 @@ function Screen({ route }: { route: Route }) {
       return <Terms />;
     case 'help':
       return <Help />;
+    case 'feature':
+      return <Feature slug={route.slug} />;
     case 'support-ticket':
       return <SupportTicket />;
     case 'signup':
@@ -248,8 +252,8 @@ export function App() {
   }, [space]);
 
   useEffect(() => {
-    document.title = titles[route.name];
-  }, [route.name]);
+    document.title = route.name === 'feature' ? featurePage(route.slug).title : titles[route.name];
+  }, [route]);
 
   // Until the API says who is signed in, show nothing rather than the wrong screen. Public
   // pages show straight away, as they were prerendered; the landing page still sends an

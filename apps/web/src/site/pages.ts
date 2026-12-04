@@ -1,11 +1,21 @@
 import { paths } from '../app/routes';
 import type { Route } from '../app/routes';
+import { featurePages } from './features';
+import type { FeatureSlug } from './features';
 
 /** A page anyone can read without an account, which search engines may index. */
-export type PublicRoute = Extract<Route['name'], 'welcome' | 'privacy' | 'terms' | 'help'>;
+export type PublicRoute = Extract<
+  Route['name'],
+  'welcome' | 'privacy' | 'terms' | 'help' | 'feature'
+>;
+
+/** The public pages there is only one of, which can be looked up by route. */
+type SinglePublicRoute = Exclude<PublicRoute, 'feature'>;
 
 export interface PublicPage {
   route: PublicRoute;
+  /** Which feature page, for route `feature` (`site/features.ts`). */
+  feature?: FeatureSlug;
   path: string;
   /** The tab and search result title. */
   title: string;
@@ -48,9 +58,17 @@ export const publicPages: readonly PublicPage[] = [
       'Answers about Arcafold: getting more storage, plans and payments, invoices, privacy, passwords, recovery keys and sharing.',
     file: 'help.html',
   },
+  ...featurePages.map((page): PublicPage => ({
+    route: 'feature',
+    feature: page.slug,
+    path: page.path,
+    title: page.title,
+    description: page.description,
+    file: `${page.slug}.html`,
+  })),
 ];
 
-export function publicPage(route: PublicRoute): PublicPage {
+export function publicPage(route: SinglePublicRoute): PublicPage {
   const page = publicPages.find((candidate) => candidate.route === route);
   if (!page) throw new Error(`No public page for ${route}`);
   return page;
@@ -58,5 +76,11 @@ export function publicPage(route: PublicRoute): PublicPage {
 
 /** Pages anyone can read, shown while the account is still loading, as they were prerendered. */
 export function isPublicRoute(route: Route['name']): route is PublicRoute {
-  return route === 'welcome' || route === 'privacy' || route === 'terms' || route === 'help';
+  return (
+    route === 'welcome' ||
+    route === 'privacy' ||
+    route === 'terms' ||
+    route === 'help' ||
+    route === 'feature'
+  );
 }

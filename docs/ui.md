@@ -596,6 +596,16 @@ photo for a moment, then fades. The maths is in `lib/zoom.ts`, the gestures in `
   Twitter card tags, and JSON-LD (WebSite, Organization, WebApplication with the plans'
   rupee prices, and FAQPage on the landing page), from `site/pages.ts` and `site/head.ts`.
   Titles lead with what people search for and end in " · Arcafold" (60 characters at most).
+- Guide pages (`site/features.ts`, `screens/Feature.tsx`, route `feature`): one page per thing
+  people search for, at `/hidden-photo-vault`, `/move-from-google-photos`,
+  `/move-from-icloud` and `/store-id-documents`. Each is prerendered to `<slug>.html`, listed
+  in the sitemap and linked from the footer's Guides column on every public page; the
+  landing page's private space section links to the vault page. Each page says what the
+  feature does, how, and a "Good to know" box with its limits (no recovery for the private
+  space, no videos yet, not a replacement for DigiLocker). Copy never claims "free",
+  "unlimited" or "no limits" (`features.test.ts` checks), and every claim must be true of the
+  app today. A new guide needs its path in `packages/core/src/app-paths.ts` too, or the
+  Worker answers it with a 404.
   The build also writes `sitemap.xml` (no `<lastmod>`: a build date isn't when a page
   changed) and `robots.txt`. `SITE_URL` sets the origin they use (see deployment.md).
 - When the app loads, public pages render straight away instead of waiting for the

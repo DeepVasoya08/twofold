@@ -33,6 +33,11 @@ const STATIC_APP_PATHS: ReadonlySet<string> = new Set([
   '/settings/share',
   '/join',
   '/lab/speed',
+  // Pages about one thing people search for (apps/web/src/site/features.ts).
+  '/hidden-photo-vault',
+  '/move-from-google-photos',
+  '/move-from-icloud',
+  '/store-id-documents',
 ]);
 
 /** A random name in an address (see `addresses.ts` in the web app): 22 base64url characters. */

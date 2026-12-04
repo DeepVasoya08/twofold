@@ -1,5 +1,6 @@
 import { Link } from '../app/router';
 import { paths } from '../app/routes';
+import { featurePages } from '../site/features';
 import { Logo } from './Brand';
 
 import './site-chrome.css';
@@ -56,6 +57,14 @@ export function SiteFooter() {
               <a key={section.href} href={section.href}>
                 {section.label}
               </a>
+            ))}
+          </div>
+          <div className="site-footer__column">
+            <h2 className="site-footer__heading">Guides</h2>
+            {featurePages.map((page) => (
+              <Link key={page.slug} to={page.path}>
+                {page.navLabel}
+              </Link>
             ))}
           </div>
           <div className="site-footer__column">

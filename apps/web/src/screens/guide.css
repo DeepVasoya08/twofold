@@ -1,0 +1,235 @@
+.guide {
+  min-height: 100dvh;
+  background: var(--bg);
+}
+
+.guide__hero {
+  display: grid;
+  justify-items: start;
+  gap: 16px;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 56px 32px 40px;
+}
+
+.guide__icon {
+  display: grid;
+  width: 52px;
+  height: 52px;
+  place-items: center;
+  border-radius: var(--arch);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.guide__eyebrow {
+  color: var(--accent-text);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.guide__title {
+  font-family: var(--font-display);
+  font-size: clamp(36px, 5.4vw, 56px);
+  font-weight: 700;
+  line-height: 1.04;
+  letter-spacing: -0.025em;
+}
+
+.guide__lede {
+  color: var(--text-2);
+  font-size: 18px;
+  line-height: 1.6;
+}
+
+.guide__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.guide__body {
+  display: grid;
+  gap: 16px;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 0 32px 56px;
+}
+
+.guide__section {
+  display: grid;
+  gap: 12px;
+  padding: 26px 28px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: 16px;
+  line-height: 1.65;
+}
+
+.guide__heading {
+  color: var(--text);
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.guide__bullets {
+  display: grid;
+  gap: 10px;
+  padding: 0;
+  list-style: none;
+}
+
+.guide__bullets li {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+.guide__bullets svg {
+  flex: none;
+  box-sizing: content-box;
+  margin-top: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.guide__more {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  justify-self: start;
+  color: var(--accent-text);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.guide__more:hover {
+  text-decoration: underline;
+}
+
+.guide__notes {
+  display: grid;
+  gap: 12px;
+  padding: 24px 28px;
+  border-radius: var(--radius-lg);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+.guide__notes-title {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  color: var(--text);
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.guide__notes ul {
+  display: grid;
+  gap: 8px;
+  padding-left: 22px;
+  list-style: disc;
+}
+
+.guide__related {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 0 32px 56px;
+}
+
+.guide__related-title {
+  margin-bottom: 16px;
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 600;
+}
+
+.guide__related-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 16px;
+  padding: 0;
+  list-style: none;
+}
+
+.guide__related-card {
+  display: grid;
+  gap: 8px;
+  height: 100%;
+  padding: 22px 24px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: 15px;
+  line-height: 1.5;
+  text-decoration: none;
+  transition:
+    border-color 0.15s var(--ease),
+    box-shadow 0.15s var(--ease);
+}
+
+.guide__related-card:hover {
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow);
+}
+
+.guide__related-card svg {
+  color: var(--accent-text);
+}
+
+.guide__related-card strong {
+  color: var(--text);
+  font-size: 17px;
+}
+
+.guide__cta {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  padding: 64px 32px 80px;
+  background: var(--bg-tint);
+  color: var(--text-2);
+  text-align: center;
+}
+
+.guide__cta-title {
+  color: var(--text);
+  font-family: var(--font-display);
+  font-size: clamp(28px, 4vw, 40px);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+@media (max-width: 640px) {
+  .guide__hero {
+    padding: 36px 16px 28px;
+  }
+
+  .guide__body,
+  .guide__related {
+    padding-right: 16px;
+    padding-left: 16px;
+  }
+
+  .guide__section,
+  .guide__notes {
+    padding: 22px 20px;
+  }
+
+  .guide__cta {
+    padding: 48px 16px 64px;
+  }
+}

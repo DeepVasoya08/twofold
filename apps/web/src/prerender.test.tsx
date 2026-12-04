@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { legalDetails } from './legal/details';
 import { prerender } from './prerender';
+import { featurePages } from './site/features';
 
 const files = prerender('https://photos.example.com', '2026-10-21');
 
@@ -18,6 +19,10 @@ describe('prerender', () => {
       'privacy.html',
       'terms.html',
       'help.html',
+      'hidden-photo-vault.html',
+      'move-from-google-photos.html',
+      'move-from-icloud.html',
+      'store-id-documents.html',
       'sitemap.xml',
       'robots.txt',
       '.well-known/security.txt',
@@ -65,5 +70,25 @@ describe('prerender', () => {
       expect(content).toContain(`>${heading}</h`);
     }
     expect(content).toContain('including the Limited Use requirements');
+  });
+
+  it('renders each feature page with its heading, sections, notes and links', () => {
+    for (const page of featurePages) {
+      const { content, head } = file(`${page.slug}.html`);
+      expect(head).toContain(`<title>${page.title}</title>`);
+      expect(head).toContain(
+        `<link rel="canonical" href="https://photos.example.com${page.path}" />`,
+      );
+      expect(content).toContain('Good to know');
+      for (const section of page.sections) expect(content).toContain(section.heading);
+      for (const other of page.related) expect(content).toContain(`href="/${other}"`);
+      expect(content).toContain('href="/signup"');
+    }
+  });
+
+  it('links every feature page from the footer of every public page', () => {
+    for (const name of ['index.html', 'privacy.html', 'help.html', 'store-id-documents.html']) {
+      for (const page of featurePages) expect(file(name).content).toContain(`href="${page.path}"`);
+    }
   });
 });

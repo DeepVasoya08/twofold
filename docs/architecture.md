@@ -15,8 +15,9 @@ everything from one origin, so there is no CORS and the CSP's `connect-src` need
 `'self'`, plus Google's Photos Picker hosts for Connect Google Photos.
 
 - **apps/web** — static SPA, served by the Worker through Workers Static Assets from
-  `apps/web/dist`. The public pages (`/`, `/privacy`, `/terms`, `/help`) are prerendered at build
-  time into `index.html`, `privacy.html`, `terms.html` and `help.html`, with their own titles, link
+  `apps/web/dist`. The public pages (`/`, `/privacy`, `/terms`, `/help` and the guide pages such as
+  `/hidden-photo-vault`) are prerendered at build time into `index.html`, `privacy.html`,
+  `terms.html`, `help.html` and `<slug>.html`, with their own titles, link
   previews and structured data, plus `sitemap.xml` and `robots.txt` (see
   [ui.md](ui.md#landing-page-legal-pages-and-seo)). Any other path that isn't a file reaches
   the Worker, which answers with the plain app shell, `app.html` (marked `noindex`): with a

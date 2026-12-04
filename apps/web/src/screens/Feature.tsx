@@ -1,0 +1,129 @@
+import { Link } from '../app/router';
+import { paths } from '../app/routes';
+import { Icon } from '../components/Icon';
+import type { IconName } from '../components/Icon';
+import { SiteFooter, SiteHeader } from '../components/SiteChrome';
+import { featurePage } from '../site/features';
+import type { FeatureLink, FeatureSlug } from '../site/features';
+
+import './guide.css';
+
+const icons: Record<FeatureSlug, IconName> = {
+  'hidden-photo-vault': 'key',
+  'move-from-google-photos': 'upload',
+  'move-from-icloud': 'cloud',
+  'store-id-documents': 'file',
+};
+
+/** A link to the landing page's sections stays a plain link; app paths go through the router. */
+function SiteLink({ link, className }: { link: FeatureLink; className: string }) {
+  const content = (
+    <>
+      {link.label}
+      <Icon name="arrow-right" size={16} />
+    </>
+  );
+  return link.href.includes('#') ? (
+    <a href={link.href} className={className}>
+      {content}
+    </a>
+  ) : (
+    <Link to={link.href} className={className}>
+      {content}
+    </Link>
+  );
+}
+
+/**
+ * A page about one thing people search for (`site/features.ts`), prerendered like the landing
+ * page: what it does, how, and what to know before relying on it.
+ */
+export function Feature({ slug }: { slug: FeatureSlug }) {
+  const page = featurePage(slug);
+  return (
+    <div className="guide">
+      <SiteHeader />
+      <main>
+        <header className="guide__hero">
+          <span className="guide__icon" aria-hidden="true">
+            <Icon name={icons[slug]} size={26} />
+          </span>
+          <span className="guide__eyebrow">{page.eyebrow}</span>
+          <h1 className="guide__title">{page.heading}</h1>
+          <p className="guide__lede">{page.lede}</p>
+          <div className="guide__actions">
+            <Link to={paths.signup} className="btn btn--primary btn--lg">
+              Get started
+            </Link>
+            <a href="/#pricing" className="btn btn--ghost btn--lg">
+              See plans
+            </a>
+          </div>
+        </header>
+
+        <div className="guide__body">
+          {page.sections.map((section) => (
+            <section key={section.heading} className="guide__section">
+              <h2 className="guide__heading">{section.heading}</h2>
+              {section.paragraphs.map((paragraph) => (
+                <p key={paragraph}>{paragraph}</p>
+              ))}
+              {section.bullets && (
+                <ul className="guide__bullets">
+                  {section.bullets.map((bullet) => (
+                    <li key={bullet}>
+                      <Icon name="check" size={18} />
+                      {bullet}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {section.link && <SiteLink link={section.link} className="guide__more" />}
+            </section>
+          ))}
+
+          <aside className="guide__notes" aria-labelledby="feature-notes-title">
+            <h2 id="feature-notes-title" className="guide__notes-title">
+              <Icon name="info" size={20} />
+              Good to know
+            </h2>
+            <ul>
+              {page.goodToKnow.map((note) => (
+                <li key={note}>{note}</li>
+              ))}
+            </ul>
+          </aside>
+        </div>
+
+        <section className="guide__related" aria-labelledby="feature-related-title">
+          <h2 id="feature-related-title" className="guide__related-title">
+            Also on Arcafold
+          </h2>
+          <ul className="guide__related-list">
+            {page.related.map((other) => {
+              const related = featurePage(other);
+              return (
+                <li key={other}>
+                  <Link to={related.path} className="guide__related-card">
+                    <Icon name={icons[other]} size={22} />
+                    <strong>{related.heading}</strong>
+                    <span>{related.description}</span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+
+        <section className="guide__cta">
+          <h2 className="guide__cta-title">Start your private photo library.</h2>
+          <p>Set up takes a minute. Your recovery key is the only thing to keep safe.</p>
+          <Link to={paths.signup} className="btn btn--primary btn--lg">
+            Get started
+          </Link>
+        </section>
+      </main>
+      <SiteFooter />
+    </div>
+  );
+}

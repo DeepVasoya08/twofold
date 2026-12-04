@@ -29,6 +29,7 @@ export function redirectFor(
     case 'privacy':
     case 'terms':
     case 'help':
+    case 'feature':
     case 'support-ticket':
       return null;
     case 'welcome':
