@@ -29,6 +29,25 @@ space. Losing the password and the recovery key still means losing the photos.
   counts by its first 64 bits).
   While email is off, `signup/code` answers `{ codeSent: false }` and sign-up goes on
   without a code, as before.
+- **One account per inbox, no throwaway inboxes.** The server, not the apps, decides which
+  addresses can hold an account (`apps/api/src/email-address.ts`):
+  - Each account has an `email_key` (unique, migration 0038): the address without what mail
+    providers ignore when they deliver. A `+tag` is dropped everywhere, and Gmail also drops
+    dots and treats `googlemail.com` as `gmail.com`. So `deep+1@gmail.com` and
+    `d.eep@gmail.com` are the same inbox as `deep@gmail.com`. Sign-up and email changes
+    treat another spelling of a taken inbox exactly like the taken address (a note to it, the
+    same answer to the app), and the unique index stops two racing sign-ups. The address is
+    stored as typed, so mail goes where its owner asked, and sign-in still uses that address.
+  - Addresses at throwaway inbox services (mailinator.com, yopmail.com and about 10,000 more,
+    including their subdomains) are refused with "Temporary email addresses can't be used"
+    at every sign-up step and when changing email, even while email is off. The list is the
+    public-domain [disposable-email-domains](https://github.com/disposable-email-domains/disposable-email-domains)
+    list, copied into `apps/api/src/disposable-domains.ts` so sign-up never depends on
+    another site. Refresh it with `pnpm --filter @arcafold/api update:disposable-domains`
+    and review the diff before committing.
+  - Accounts made before migration 0038 keep working: each gets its key, and if two older
+    accounts already shared an inbox, the oldest gets it and the others get a key no address
+    can match.
 - **Sign-in** (while email is on) gives an email with no account a made-up salt that is
   always the same for it, so the first step of sign-in doesn't say whether an account
   exists.

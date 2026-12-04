@@ -1,5 +1,7 @@
 /** Pending email codes (migration 0022). Only HMACs of codes and scopes are stored. */
 
+import { emailKey } from './email-address';
+
 export interface EmailCodeRow {
   tag: string;
   expiresAt: number;
@@ -142,19 +144,18 @@ export function verifyEmailQuery(
   email: string,
 ): D1PreparedStatement {
   return db
-    .prepare('UPDATE accounts SET email = ?, email_verified = 1 WHERE id = ?')
-    .bind(email, accountId);
+    .prepare('UPDATE accounts SET email = ?, email_key = ?, email_verified = 1 WHERE id = ?')
+    .bind(email, emailKey(email), accountId);
 }
 
-/** Whether another account already uses this email. */
-export async function emailInUse(
-  db: D1Database,
-  email: string,
-  exceptId: string,
-): Promise<boolean> {
+/**
+ * Whether an account other than `exceptId` already uses this inbox, under any spelling of it
+ * (`sam+1@…` and `sam@…` are one inbox; see emailKey).
+ */
+export async function emailInUse(db: D1Database, email: string, exceptId = ''): Promise<boolean> {
   const row = await db
-    .prepare('SELECT 1 AS found FROM accounts WHERE email = ? AND id != ?')
-    .bind(email, exceptId)
+    .prepare('SELECT 1 AS found FROM accounts WHERE email_key = ? AND id != ?')
+    .bind(emailKey(email), exceptId)
     .first<{ found: number }>();
   return row !== null;
 }

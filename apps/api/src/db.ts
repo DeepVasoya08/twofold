@@ -2,6 +2,7 @@ import { STORAGE_SIZES } from '@arcafold/types';
 import type { Device, DeviceKind, Keyring, SmartFeaturesChoice } from '@arcafold/types';
 
 import type { DeviceLabel } from './device';
+import { emailKey } from './email-address';
 import { newKeyringVersion } from './keyring-version';
 import { keyringSchema } from './schemas';
 import { moveStatements } from './space-move';
@@ -76,7 +77,10 @@ export async function findAccountByEmail(
   return row ? toRecord(row) : null;
 }
 
-/** Inserts an account, its keyring at a random version. Returns false if the email is taken. */
+/**
+ * Inserts an account, its keyring at a random version. Returns false if the email, or another
+ * spelling of the same inbox (see emailKey), is taken.
+ */
 export async function insertAccount(
   db: D1Database,
   account: Omit<AccountRecord, 'smartFeatures' | 'unmovedBytes' | 'deleteAt'>,
@@ -84,11 +88,12 @@ export async function insertAccount(
 ): Promise<boolean> {
   const result = await db
     .prepare(
-      'INSERT INTO accounts (id, email, name, keyring, version, created_at, email_verified) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (email) DO NOTHING',
+      'INSERT INTO accounts (id, email, email_key, name, keyring, version, created_at, email_verified) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING',
     )
     .bind(
       account.id,
       account.email,
+      emailKey(account.email),
       account.name,
       JSON.stringify(account.keyring),
       account.version,

@@ -295,3 +295,88 @@ describe('old email rows', () => {
     for (const row of rows) expect(Number(row.expires_at)).toBeGreaterThan(1);
   });
 });
+
+describe('one account per inbox', () => {
+  const DISPOSABLE = 'Temporary email addresses can’t be used.';
+
+  it('treats a +tag or Gmail spelling of a taken inbox as taken, and its owner hears', async () => {
+    await existing('deep@gmail.com');
+    for (const alias of ['deep+1@gmail.com', 'd.e.e.p@gmail.com', 'deep+qa@googlemail.com']) {
+      const res = await client.request('POST', '/auth/signup/code', { email: alias });
+      expect(await res.json()).toEqual({ codeSent: true });
+      // The note goes to the address as typed: the same inbox, so the owner sees it.
+      const mail = mailbox.sent.at(-1);
+      expect(mail?.to).toBe(alias);
+      expect(mail?.subject).toBe('You already have an Arcafold account');
+      expect(mail?.text).not.toMatch(/\b\d{6}\b/);
+    }
+  });
+
+  it('keeps the address as typed when it is the first account for the inbox', async () => {
+    const ticket = await ticketFor(client, 'sam+photos@example.com');
+    const res = await client.request('POST', '/auth/signup', {
+      email: 'sam+photos@example.com',
+      name: 'Sam',
+      keyring,
+      ticket,
+    });
+    expect(await res.json<AccountResponse>()).toMatchObject({ email: 'sam+photos@example.com' });
+    expect(sqlite.prepare('SELECT email_key FROM accounts').get()?.email_key).toBe(
+      'sam@example.com',
+    );
+    // A second tag of the same inbox gets the note, not a code.
+    await client.request('POST', '/auth/signup/code', { email: 'sam+2@example.com' });
+    expect(mailbox.sent.at(-1)?.subject).toBe('You already have an Arcafold account');
+  });
+
+  it('lets only one of two tickets for one inbox make an account', async () => {
+    const first = await ticketFor(client, 'kim+a@example.com');
+    const second = await ticketFor(new Client(env), 'kim+b@example.com');
+    const made = await client.request('POST', '/auth/signup', {
+      email: 'kim+a@example.com',
+      name: 'Kim',
+      keyring,
+      ticket: first,
+    });
+    expect(made.status).toBe(201);
+    const again = await new Client(env).request('POST', '/auth/signup', {
+      email: 'kim+b@example.com',
+      name: 'Kim',
+      keyring,
+      ticket: second,
+    });
+    expect(again.status).toBe(409);
+  });
+
+  it('refuses a throwaway inbox at every step, sending nothing', async () => {
+    const email = 'qa@mailinator.com';
+    const code = await client.request('POST', '/auth/signup/code', { email });
+    expect(code.status).toBe(400);
+    expect((await code.json<{ error: string }>()).error).toContain(DISPOSABLE);
+    const verify = await client.request('POST', '/auth/signup/verify', { email, code: '123456' });
+    expect(verify.status).toBe(400);
+    const signUp = await client.request('POST', '/auth/signup', { email, name: 'Q', keyring });
+    expect((await signUp.json<{ error: string }>()).error).toContain(DISPOSABLE);
+    expect(mailbox.sent).toEqual([]);
+    expect(sqlite.prepare('SELECT COUNT(*) AS n FROM accounts').get()?.n).toBe(0);
+  });
+
+  it('does the same with email off', async () => {
+    const plain = new Client({ DB: env.DB, BLOBS: env.BLOBS, COUNTERS: env.COUNTERS });
+    const code = await plain.request('POST', '/auth/signup/code', { email: 'qa@yopmail.com' });
+    expect(code.status).toBe(400);
+    const throwaway = await plain.request('POST', '/auth/signup', {
+      email: 'qa@yopmail.com',
+      name: 'Q',
+      keyring,
+    });
+    expect(throwaway.status).toBe(400);
+    await existing('deep@gmail.com');
+    const alias = await plain.request('POST', '/auth/signup', {
+      email: 'deep+1@gmail.com',
+      name: 'Q',
+      keyring,
+    });
+    expect(alias.status).toBe(409);
+  });
+});
