@@ -1,0 +1,135 @@
+/* MOCKUP ONLY */
+.apps-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  max-width: 480px;
+  color: var(--text-2);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.apps-note svg { flex: none; margin-top: 2px; color: var(--accent-text); }
+
+.apps-strip { padding: 24px 32px 48px; }
+.apps-strip__card {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 40px;
+  align-items: center;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 44px;
+  border: 1px solid var(--border);
+  border-radius: 28px;
+  background: var(--surface);
+}
+.apps-strip__copy { display: grid; gap: 14px; justify-items: start; }
+.apps-strip__title { font-size: clamp(28px, 3.2vw, 40px); }
+.apps-strip__list { display: grid; gap: 10px; list-style: none; margin: 0; padding: 0; }
+.apps-strip__row {
+  display: flex; align-items: center; gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--bg);
+}
+.apps-strip__icon {
+  display: grid; place-items: center; width: 38px; height: 38px;
+  border-radius: 12px; background: var(--accent-soft); color: var(--accent-text);
+}
+.apps-strip__row strong { flex: 1; font-size: 16px; }
+.apps-strip__pill {
+  padding: 4px 10px; border-radius: 999px; font-size: 13px; font-weight: 600;
+  background: var(--surface-2); color: var(--text-2);
+}
+.apps-strip__pill--ready { background: var(--accent-soft); color: var(--accent-text); }
+.apps-strip__foot { padding: 6px 4px 0; }
+
+.apps-bar {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  padding: 9px 16px;
+  background: var(--accent-soft);
+  color: var(--text);
+  font-size: 14px;
+  text-align: center;
+}
+.apps-bar svg { flex: none; color: var(--accent-text); }
+.apps-bar strong { font-weight: 600; }
+
+@media (max-width: 860px) {
+  .apps-strip { padding: 16px 12px 32px; }
+  .apps-strip__card { grid-template-columns: minmax(0, 1fr); gap: 24px; padding: 26px 18px; }
+}
+@media (max-width: 520px) {
+  .apps-bar { font-size: 13px; text-align: left; justify-content: flex-start; }
+  .apps-bar__more { display: block; color: var(--text-2); }
+}
+
+.apps-sticker {
+  position: absolute; top: 22%; right: 0; z-index: 2;
+  transform: translate(12%, -100%);
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 7px 13px; border-radius: 999px;
+  background: #2f4bf0; color: #fff;
+  font-size: 13px; font-weight: 600; white-space: nowrap;
+  box-shadow: 0 10px 24px rgb(15 20 60 / 25%);
+}
+
+.apps-pocket { padding: 88px 32px; overflow: hidden; }
+.apps-pocket__inner {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 48px; align-items: center;
+  max-width: 1180px; margin: 0 auto;
+}
+.apps-pocket__copy { display: grid; gap: 16px; justify-items: start; }
+.apps-pocket__tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.apps-pocket__tags span {
+  padding: 7px 14px; border: 1px dashed #4a5394; border-radius: 999px;
+  color: #c9cdf5; font-size: 14px; font-weight: 600;
+}
+.apps-pocket__phones { display: flex; justify-content: center; gap: 24px; }
+.apps-phone.phone-frame {
+  position: relative; right: auto; bottom: auto;
+  width: 210px; max-width: none; animation: none;
+  box-shadow: 0 30px 60px rgb(0 0 0 / 45%);
+}
+.apps-phone:first-child { transform: translateY(36px) rotate(-4deg); }
+.apps-phone:last-child { transform: rotate(3deg); }
+.apps-phone .phone-frame__screen { background: #f6f6f3; }
+.apps-phone__unlock {
+  display: grid; justify-items: center; align-content: center; gap: 14px;
+  height: 100%; padding: 18px; background: #0c1130; color: #e9ebff;
+}
+.apps-phone__unlock .mock-unlock__arch { width: 70px; height: 86px; }
+.apps-phone__welcome { font-weight: 700; font-size: 15px; }
+.apps-phone__field {
+  width: 100%; padding: 9px 12px; border-radius: 12px; background: #1a2150;
+  color: #8c9cff; letter-spacing: 0.2em; font-size: 12px;
+}
+.apps-phone__button {
+  width: 100%; padding: 9px; border-radius: 999px; background: #7d8fff; color: #0b0e24;
+  text-align: center; font-weight: 700; font-size: 13px;
+}
+
+.apps-closing {
+  display: inline-flex; align-items: center; gap: 8px; margin-top: 8px;
+  padding: 8px 14px; border-radius: 999px; background: rgb(255 255 255 / 14%);
+  color: #fff; font-size: 14px;
+}
+.apps-closing svg { flex: none; }
+
+@media (max-width: 860px) {
+  .apps-pocket { padding: 56px 18px 72px; }
+  .apps-pocket__inner { grid-template-columns: minmax(0, 1fr); gap: 32px; }
+  .apps-phone.phone-frame { width: 150px; }
+  .apps-phone__unlock .mock-unlock__arch { width: 54px; height: 66px; }
+  .apps-phone__welcome { font-size: 13px; white-space: nowrap; }
+  .apps-sticker { top: auto; bottom: 0; right: auto; left: 50%; transform: translate(-50%, 140%); }
+}
+@media (max-width: 520px) {
+  .apps-closing { border-radius: 18px; text-align: left; }
+}
+.apps-soon-tag {
+  margin-left: 4px; padding: 2px 7px; border-radius: 999px;
+  background: var(--accent-soft); color: var(--accent-text);
+  font-size: 11px; font-weight: 700; letter-spacing: 0.04em; vertical-align: 2px;
+}

@@ -17,6 +17,7 @@ import { PLAN_NAMES, RECOMMENDED_PLAN, withPlanChoice } from '../lib/billing';
 import { faq } from '../site/faq';
 
 import './welcome.css';
+import { AppsSection, ClosingAppsLine, HeroAppsNote, PhoneSticker, PocketSection, TopBar, mockOption } from './AppsMock';
 
 /** Placeholder art for the illustrations. Same seed, same picture, so prerendering matches. */
 function art(seed: number, palette: Palette, width = 800, height = 800): string {
@@ -161,9 +162,11 @@ function Hero() {
             I have an account
           </Link>
         </div>
+        {mockOption === 'a' && <HeroAppsNote />}
       </div>
 
       <div className="hero-art" aria-hidden="true">
+        {mockOption === 'd' && <PhoneSticker />}
         <figure className="hero-art__arch">
           <img src={heroArch} alt="" />
           <span className="hero-art__sticker">
@@ -380,6 +383,7 @@ export function Welcome() {
   const [period, setPeriod] = useState<PlanPeriod>('yearly');
   return (
     <div className="welcome">
+      {mockOption === 'c' && <TopBar />}
       <SiteHeader />
 
       <main>
@@ -575,6 +579,9 @@ export function Welcome() {
           </div>
         </section>
 
+        {mockOption === 'b' && <AppsSection />}
+        {mockOption === 'e' && <PocketSection photos={[...phonePhotos, ...phonePhotos.slice(0, 6)]} />}
+
         <section className="closing">
           <div className="closing__arch">
             <LogoMark size={52} />
@@ -586,6 +593,7 @@ export function Welcome() {
               Get started
               <Icon name="arrow-right" size={18} />
             </Link>
+            {mockOption === 'f' && <ClosingAppsLine />}
           </div>
         </section>
       </main>

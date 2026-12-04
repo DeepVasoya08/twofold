@@ -28,6 +28,11 @@ export function SiteHeader() {
             {section.label}
           </a>
         ))}
+        {typeof window !== 'undefined' && window.location.search.includes('mock=f') && (
+          <a href="#apps-soon" className="site-header__link">
+            Apps <span className="apps-soon-tag">Soon</span>
+          </a>
+        )}
       </nav>
       <div className="site-header__actions">
         <Link to={paths.login} className="btn btn--ghost btn--sm">
