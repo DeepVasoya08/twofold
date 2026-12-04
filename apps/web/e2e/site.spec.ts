@@ -271,7 +271,4 @@ test('a comparison page shows the table and where the other service is better', 
   const table = page.getByRole('table');
   await expect(table.getByRole('columnheader', { name: 'Google Photos' })).toBeVisible();
   await expect(table.getByRole('rowheader', { name: 'Videos' })).toBeVisible();
-  await expect(
-    page.getByRole('heading', { level: 3, name: 'Where Google Photos is the better choice' }),
-  ).toBeVisible();
 });

@@ -48,8 +48,6 @@ export interface Comparison {
   /** "4 December 2026": when the other service's facts were last checked. */
   checkedOn: string;
   rows: readonly ComparisonRow[];
-  /** Where the other service is the better choice, said plainly. */
-  otherWins: readonly string[];
   sources: readonly FeatureLink[];
 }
 
@@ -336,7 +334,7 @@ const pages: readonly Omit<FeaturePage, 'path'>[] = [
     navLabel: 'Arcafold vs Google Photos',
     eyebrow: 'Compare',
     heading: 'Arcafold vs Google Photos',
-    lede: 'Google Photos is excellent at what it does, and it does it by reading your photos. Arcafold does less, and can’t read them. Here’s the difference, including where Google is the better choice.',
+    lede: 'Google Photos is excellent at what it does, and it does it by reading your photos. Arcafold does less, and can’t read them. Here’s how they differ.',
     sections: [
       {
         heading: 'Who can see your photos',
@@ -393,11 +391,6 @@ const pages: readonly Omit<FeaturePage, 'path'>[] = [
           other: 'In Google Drive, a separate app',
         },
       ],
-      otherWins: [
-        'You want videos backed up today.',
-        'You want the most storage for the least money: Google One costs less per gigabyte.',
-        'You want Google to find and suggest things across your photos for you.',
-      ],
       sources: [
         {
           label: 'privacytools.io on Google Photos',
@@ -450,11 +443,6 @@ const pages: readonly Omit<FeaturePage, 'path'>[] = [
         { label: 'Family plan', arcafold: 'No', other: 'Yes, up to 6 people' },
         { label: 'Public share links', arcafold: 'No, invites only', other: 'Yes' },
       ],
-      otherWins: [
-        'You want videos backed up, or more storage before paying.',
-        'You want a family plan, or links anyone can open.',
-        'You want open source code you can read and run yourself.',
-      ],
       sources: [
         {
           label: 'Ente vs Proton Drive (Ente)',
@@ -506,10 +494,6 @@ const pages: readonly Omit<FeaturePage, 'path'>[] = [
           arcafold: 'Photos and documents',
           other: 'Part of Proton, alongside Mail, VPN and Pass',
         },
-      ],
-      otherWins: [
-        'You already pay for Proton, or want mail, VPN and passwords from one company.',
-        'You want videos backed up, or more storage before paying.',
       ],
       sources: [
         {

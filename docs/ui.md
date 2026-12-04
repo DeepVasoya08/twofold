@@ -603,8 +603,8 @@ photo for a moment, then fades. The maths is in `lib/zoom.ts`, the gestures in `
   people search for, at `/hidden-photo-vault`, `/move-from-google-photos`,
   `/move-from-icloud`, `/store-id-documents` and `/share-photos-privately`, plus comparisons
   at `/arcafold-vs-google-photos`, `/arcafold-vs-ente` and `/arcafold-vs-proton-drive`. A
-  comparison's table puts Arcafold's weak spots in too (videos, storage before paying), says
-  where the other service is the better choice, and names its sources and the date its facts
+  comparison's table puts Arcafold's weak spots in too (videos, storage before paying) and
+  names its sources and the date its facts
   were checked; recheck them before editing, since other services change their plans. Each is prerendered to `<slug>.html`, listed
   in the sitemap and linked from the footer's Guides column on every public page; the
   landing page's private space section links to the vault page. Each page says what the

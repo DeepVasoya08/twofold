@@ -284,20 +284,6 @@
   border-bottom: none;
 }
 
-.guide__subheading {
-  margin-top: 8px;
-  color: var(--text);
-  font-size: 17px;
-  font-weight: 700;
-}
-
-.guide__plain-list {
-  display: grid;
-  gap: 6px;
-  padding-left: 22px;
-  list-style: disc;
-}
-
 .guide__sources {
   color: var(--text-3);
   font-size: 14px;

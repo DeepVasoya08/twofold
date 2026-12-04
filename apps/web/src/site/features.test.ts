@@ -67,7 +67,7 @@ describe('feature pages', () => {
     }
   });
 
-  it('backs every comparison with sources, a check date and where the other one wins', () => {
+  it('backs every comparison with sources and a check date', () => {
     const comparisons = featurePages.filter((page) => page.comparison !== undefined);
     expect(comparisons.map((page) => page.slug)).toEqual([
       'arcafold-vs-google-photos',
@@ -79,7 +79,6 @@ describe('feature pages', () => {
       expect(comparison.checkedOn).toMatch(/^\d{1,2} [A-Z][a-z]+ \d{4}$/);
       expect(comparison.sources.length).toBeGreaterThan(0);
       for (const source of comparison.sources) expect(source.href).toMatch(/^https:\/\//);
-      expect(comparison.otherWins.length).toBeGreaterThan(0);
       // Arcafold's weak spots are in the table, not left out.
       expect(comparison.rows.map((row) => row.label)).toEqual(
         expect.arrayContaining(['Videos', 'Storage before paying']),

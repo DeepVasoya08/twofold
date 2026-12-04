@@ -19,7 +19,7 @@ const icons: Record<FeatureSlug, IconName> = {
   'arcafold-vs-proton-drive': 'rows',
 };
 
-/** The side-by-side, where the other service does better, and where its facts came from. */
+/** The side-by-side, and where the other service's facts came from. */
 function ComparisonTable({ comparison }: { comparison: Comparison }) {
   return (
     <section className="guide__section guide__compare" aria-labelledby="guide-compare-title">
@@ -48,12 +48,6 @@ function ComparisonTable({ comparison }: { comparison: Comparison }) {
           </tbody>
         </table>
       </div>
-      <h3 className="guide__subheading">Where {comparison.other} is the better choice</h3>
-      <ul className="guide__plain-list">
-        {comparison.otherWins.map((reason) => (
-          <li key={reason}>{reason}</li>
-        ))}
-      </ul>
       <p className="guide__sources">
         {comparison.other}’s details checked on {comparison.checkedOn}, from{' '}
         {comparison.sources.map((source, index) => (
