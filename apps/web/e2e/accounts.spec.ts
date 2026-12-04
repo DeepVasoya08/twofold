@@ -81,6 +81,32 @@ async function expectKeptFromPasswordManagers(field: Locator): Promise<void> {
   await expect(field).toHaveAttribute('data-form-type', 'other');
 }
 
+/** Fills the sign-up form and presses Continue. */
+async function trySignUp(page: Page, email: string) {
+  await page.goto('/signup');
+  await page.getByLabel('Your name').fill('Sam');
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Password', { exact: true }).fill(MAIN_PASSWORD);
+  await page.getByLabel('Confirm password').fill(MAIN_PASSWORD);
+  await page.getByRole('button', { name: 'Continue' }).click();
+}
+
+test('sign-up refuses throwaway inboxes and +tag copies of an account', async ({ page }) => {
+  await trySignUp(page, `qa-${String(Date.now())}@mailinator.com`);
+  await expect(page.getByText('Temporary email addresses can’t be used.')).toBeVisible();
+  await expect(page).toHaveURL('/signup');
+
+  const { email } = await signUp(page);
+  await signOut(page);
+  await trySignUp(page, email.replace('@', '+1@'));
+  // Locally the server sends no email, so the taken inbox is said when the account would be
+  // made. With email on, the owner's inbox gets a note instead and no code ever arrives.
+  await expect(page).toHaveURL('/signup/recovery-key');
+  await page.getByLabel("I've saved my recovery key somewhere safe").check();
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.getByText('An account with this email already exists.')).toBeVisible();
+});
+
 test('reloading locks Arcafold; the password opens it again', async ({ page }) => {
   await signUp(page);
   await page.reload();

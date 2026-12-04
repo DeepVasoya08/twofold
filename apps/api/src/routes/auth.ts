@@ -14,7 +14,13 @@ import {
   issueCode,
   swapForTicket,
 } from '../email-codes';
-import { countSendQuery, deleteEmailCodeQuery, deleteStaleCodesQuery } from '../email-db';
+import { DISPOSABLE_EMAIL_MESSAGE, isDisposableEmail } from '../email-address';
+import {
+  countSendQuery,
+  deleteEmailCodeQuery,
+  deleteStaleCodesQuery,
+  emailInUse,
+} from '../email-db';
 import { newKeyringVersion } from '../keyring-version';
 import { requestInfo } from '../request-info';
 import { mailSetup, sendNotice } from '../mail';
@@ -50,11 +56,12 @@ const emailOff = { error: 'Email isn’t set up.', code: EMAIL_OFF_ERROR };
  */
 auth.post('/signup/code', async (c) => {
   const setup = mailSetup(c.env);
+  const body = await readBody(c, signUpCodeSchema);
+  if (!body) return c.json({ error: messages.badRequest }, 400);
+  if (isDisposableEmail(body.email)) return c.json({ error: DISPOSABLE_EMAIL_MESSAGE }, 400);
   // Without email, sign-up goes on without a code (an answer, not an error, so nothing
   // looks wrong before email is set up).
   if (!setup) return c.json<SignUpCodeResponse>({ codeSent: false });
-  const body = await readBody(c, signUpCodeSchema);
-  if (!body) return c.json({ error: messages.badRequest }, 400);
   const now = Date.now();
   const fromHere = await codeScope(setup, 'signup-from', await clientAddress(c));
   // Old rows go, then this send is counted against the internet address, in one round trip,
@@ -65,7 +72,8 @@ auth.post('/signup/code', async (c) => {
   ]);
   const sends = (counted?.results[0] as { sends: number } | undefined)?.sends ?? Infinity;
   if (sends > MAX_SENDS_PER_ADDRESS) return c.json({ error: codeMessages.tooMany }, 429);
-  const taken = (await findAccountByEmail(c.env.DB, body.email)) !== null;
+  // Another spelling of an inbox that has an account (sam+1@… for sam@…) counts as taken.
+  const taken = await emailInUse(c.env.DB, body.email);
   const result = await issueCode(
     c.env.DB,
     setup,
@@ -92,6 +100,7 @@ auth.post('/signup/verify', async (c) => {
   if (!setup) return c.json(emailOff, 503);
   const body = await readBody(c, signUpVerifySchema);
   if (!body) return c.json({ error: messages.badRequest }, 400);
+  if (isDisposableEmail(body.email)) return c.json({ error: DISPOSABLE_EMAIL_MESSAGE }, 400);
   const now = Date.now();
   const scope = await codeScope(setup, 'signup', body.email);
   const result = await checkCode(c.env.DB, setup, scope, body.email, body.code, now);
@@ -115,6 +124,7 @@ auth.post('/signup/verify', async (c) => {
 auth.post('/signup', async (c) => {
   const body = await readBody(c, signUpSchema);
   if (!body) return c.json({ error: messages.badRequest }, 400);
+  if (isDisposableEmail(body.email)) return c.json({ error: DISPOSABLE_EMAIL_MESSAGE }, 400);
   const setup = mailSetup(c.env);
   let ticketScope: string | null = null;
   if (setup) {

@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 
 import { CODE_MAX_TRIES, codeMessages, codeScope, checkCode, issueCode } from '../email-codes';
+import { DISPOSABLE_EMAIL_MESSAGE, isDisposableEmail } from '../email-address';
 import { deleteEmailCodeQuery, emailInUse, verifyEmailQuery } from '../email-db';
 import { mailSetup, sendNotice } from '../mail';
 import { confirmEmailMail, emailChangedMail, emailInUseMail } from '../mail-templates';
@@ -35,6 +36,7 @@ email.post('/code', async (c) => {
     return c.json({ error: 'Your email is already confirmed.' }, 409);
   }
   if (changing) {
+    if (isDisposableEmail(body.email)) return c.json({ error: DISPOSABLE_EMAIL_MESSAGE }, 400);
     if (!body.loginKey) return c.json({ error: messages.badRequest }, 400);
     const proof = await checkProof(
       c.env.DB,
@@ -79,6 +81,10 @@ email.post('/verify', async (c) => {
   const current = c.get('account');
   if (current.emailVerified && body.email === current.email) {
     return c.json(toAccountResponse(current, c.env));
+  }
+  // Checked again here in case the list changed after the code was sent.
+  if (body.email !== current.email && isDisposableEmail(body.email)) {
+    return c.json({ error: DISPOSABLE_EMAIL_MESSAGE }, 400);
   }
   const scope = await codeScope(setup, 'verify', current.id);
   const result = await checkCode(c.env.DB, setup, scope, body.email, body.code, Date.now());

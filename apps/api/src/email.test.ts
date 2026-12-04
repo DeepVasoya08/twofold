@@ -373,6 +373,44 @@ describe('confirming a different email instead', () => {
     expect(mail?.text).not.toMatch(/\b\d{6}\b/);
   });
 
+  it('treats another spelling of a taken inbox as taken', async () => {
+    const owner = new Client(env);
+    await signUp(owner, 'kim@gmail.com', [newLoginKey(), newLoginKey(), newLoginKey()]);
+    const res = await client.request('POST', '/account/email/code', {
+      email: 'k.i.m+alt@gmail.com',
+      loginKey: loginKey(),
+    });
+    expect(res.status).toBe(204);
+    expect(mailbox.sent.at(-1)?.subject).toBe('This email already has an Arcafold account');
+  });
+
+  it('can move to another spelling of its own inbox', async () => {
+    const tagged = 'sam+photos@example.com';
+    await client.request('POST', '/account/email/code', { email: tagged, loginKey: loginKey() });
+    const verified = await client.request('POST', '/account/email/verify', {
+      email: tagged,
+      code: mailbox.lastCode(tagged),
+    });
+    expect(await verified.json<AccountResponse>()).toMatchObject({ email: tagged });
+    expect(sqlite.prepare('SELECT email_key FROM accounts').get()?.email_key).toBe(EMAIL);
+  });
+
+  it('refuses a throwaway inbox before checking the key or sending anything', async () => {
+    const res = await client.request('POST', '/account/email/code', {
+      email: 'sam@guerrillamail.com',
+      loginKey: loginKey(),
+    });
+    expect(res.status).toBe(400);
+    expect((await res.json<{ error: string }>()).error).toContain('Temporary email addresses');
+    expect(mailbox.sent).toEqual([]);
+    const verify = await client.request('POST', '/account/email/verify', {
+      email: 'sam@guerrillamail.com',
+      code: '123456',
+    });
+    expect(verify.status).toBe(400);
+    expect(await account(client)).toMatchObject({ email: EMAIL });
+  });
+
   /** Other accounts, each signed in with its own login key. */
   async function others(count: number): Promise<{ c: Client; loginKey: string }[]> {
     const made = [];
