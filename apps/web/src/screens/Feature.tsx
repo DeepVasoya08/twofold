@@ -4,7 +4,7 @@ import { Icon } from '../components/Icon';
 import type { IconName } from '../components/Icon';
 import { SiteFooter, SiteHeader } from '../components/SiteChrome';
 import { featurePage } from '../site/features';
-import type { FeatureLink, FeatureSlug } from '../site/features';
+import type { Comparison, FeatureLink, FeatureSlug } from '../site/features';
 
 import './guide.css';
 
@@ -13,7 +13,56 @@ const icons: Record<FeatureSlug, IconName> = {
   'move-from-google-photos': 'upload',
   'move-from-icloud': 'cloud',
   'store-id-documents': 'file',
+  'share-photos-privately': 'users',
+  'arcafold-vs-google-photos': 'rows',
+  'arcafold-vs-ente': 'rows',
+  'arcafold-vs-proton-drive': 'rows',
 };
+
+/** The side-by-side, and where the other service's facts came from. */
+function ComparisonTable({ comparison }: { comparison: Comparison }) {
+  return (
+    <section className="guide__section guide__compare" aria-labelledby="guide-compare-title">
+      <h2 id="guide-compare-title" className="guide__heading">
+        At a glance
+      </h2>
+      <div className="guide__table-wrap">
+        <table className="guide__table">
+          <thead>
+            <tr>
+              <th scope="col">
+                <span className="visually-hidden">What</span>
+              </th>
+              <th scope="col">Arcafold</th>
+              <th scope="col">{comparison.other}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {comparison.rows.map((row) => (
+              <tr key={row.label}>
+                <th scope="row">{row.label}</th>
+                <td>{row.arcafold}</td>
+                <td>{row.other}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="guide__sources">
+        {comparison.other}’s details checked on {comparison.checkedOn}, from{' '}
+        {comparison.sources.map((source, index) => (
+          <span key={source.href}>
+            {index > 0 && (index === comparison.sources.length - 1 ? ' and ' : ', ')}
+            <a href={source.href} rel="noopener noreferrer" target="_blank">
+              {source.label}
+            </a>
+          </span>
+        ))}
+        . Services change their plans, so check theirs before you choose.
+      </p>
+    </section>
+  );
+}
 
 /** A link to the landing page's sections stays a plain link; app paths go through the router. */
 function SiteLink({ link, className }: { link: FeatureLink; className: string }) {
@@ -62,6 +111,7 @@ export function Feature({ slug }: { slug: FeatureSlug }) {
         </header>
 
         <div className="guide__body">
+          {page.comparison && <ComparisonTable comparison={page.comparison} />}
           {page.sections.map((section) => (
             <section key={section.heading} className="guide__section">
               <h2 className="guide__heading">{section.heading}</h2>

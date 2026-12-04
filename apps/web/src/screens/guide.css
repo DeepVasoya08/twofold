@@ -232,4 +232,63 @@
   .guide__cta {
     padding: 48px 16px 64px;
   }
+
+  .guide__table {
+    font-size: 14px;
+  }
+
+  .guide__table th,
+  .guide__table td {
+    padding: 10px 6px;
+  }
+}
+
+.guide__table-wrap {
+  overflow-x: auto;
+  margin: 0 -4px;
+}
+
+.guide__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+.guide__table th,
+.guide__table td {
+  padding: 12px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.guide__table thead th {
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.guide__table thead th:nth-child(2) {
+  color: var(--accent-text);
+}
+
+.guide__table tbody th {
+  width: 34%;
+  color: var(--text);
+  font-weight: 600;
+}
+
+.guide__table tbody tr:last-child th,
+.guide__table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.guide__sources {
+  color: var(--text-3);
+  font-size: 14px;
+}
+
+.guide__sources a {
+  color: var(--text-2);
 }

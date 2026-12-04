@@ -601,7 +601,11 @@ photo for a moment, then fades. The maths is in `lib/zoom.ts`, the gestures in `
   Titles lead with what people search for and end in " · Arcafold" (60 characters at most).
 - Guide pages (`site/features.ts`, `screens/Feature.tsx`, route `feature`): one page per thing
   people search for, at `/hidden-photo-vault`, `/move-from-google-photos`,
-  `/move-from-icloud` and `/store-id-documents`. Each is prerendered to `<slug>.html`, listed
+  `/move-from-icloud`, `/store-id-documents` and `/share-photos-privately`, plus comparisons
+  at `/arcafold-vs-google-photos`, `/arcafold-vs-ente` and `/arcafold-vs-proton-drive`. A
+  comparison's table puts Arcafold's weak spots in too (videos, storage before paying) and
+  names its sources and the date its facts
+  were checked; recheck them before editing, since other services change their plans. Each is prerendered to `<slug>.html`, listed
   in the sitemap and linked from the footer's Guides column on every public page; the
   landing page's private space section links to the vault page. Each page says what the
   feature does, how, and a "Good to know" box with its limits (no recovery for the private
