@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { isAppPath } from '@arcafold/core/app-paths';
 
 import { matchRoute, paths } from '../app/routes';
-import { legalDetails } from '../legal/details';
+import { serviceFacts } from '../legal/details';
 import { FEATURE_SLUGS, featurePage, featurePages } from './features';
 import { publicPages } from './pages';
 
@@ -74,7 +74,7 @@ describe('feature pages', () => {
     const report = featurePage('security').sections.find(
       (section) => section.heading === 'Found a problem?',
     );
-    expect(report?.link?.href).toBe(`mailto:${legalDetails.contactEmail ?? ''}`);
+    expect(report?.link?.href).toBe(`mailto:${serviceFacts.securityEmail}`);
   });
 
   it('backs every comparison with sources and a check date', () => {

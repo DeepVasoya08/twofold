@@ -5,10 +5,10 @@
  * "unlimited" or "no limits", and nothing about prices beyond pointing at the landing page.
  */
 
-import { legalDetails } from '../legal/details';
+import { serviceFacts } from '../legal/details';
 
 /** Where security problems are reported: the address `security.txt` gives. */
-const SECURITY_CONTACT = legalDetails.contactEmail ?? 'support@arcafold.com';
+const SECURITY_CONTACT = serviceFacts.securityEmail;
 
 export const FEATURE_SLUGS = [
   'hidden-photo-vault',

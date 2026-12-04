@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 
-import { legalDetails } from './legal/details';
 import { prerender } from './prerender';
 import { featurePages } from './site/features';
 
@@ -37,7 +36,7 @@ describe('prerender', () => {
   it('points security reports at the address the legal pages give', () => {
     const { content, head } = file('.well-known/security.txt');
     expect(head).toBeUndefined();
-    expect(content).toContain(`Contact: mailto:${legalDetails.contactEmail ?? ''}\n`);
+    expect(content).toContain('Contact: mailto:security@arcafold.com\n');
     expect(content).toContain('Canonical: https://photos.example.com/.well-known/security.txt\n');
   });
 

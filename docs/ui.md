@@ -617,7 +617,7 @@ photo for a moment, then fades. The maths is in `lib/zoom.ts`, the gestures in `
   sees, and the trade-offs from `docs/security.md` in plain words (including that there's no
   independent audit yet). It's linked from the footer's Help column (not Guides), the
   landing page's How it works card and the guides' "How the encryption works" links, and
-  points security reports at the address `security.txt` gives. Keep it in step with
+  points security reports at security@arcafold.com, the address `security.txt` gives. Keep it in step with
   `docs/security.md` when the model changes.
   The build also writes `sitemap.xml` (no `<lastmod>`: a build date isn't when a page
   changed) and `robots.txt`. `SITE_URL` sets the origin they use (see deployment.md).
