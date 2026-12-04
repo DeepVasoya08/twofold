@@ -17,6 +17,7 @@ const icons: Record<FeatureSlug, IconName> = {
   'arcafold-vs-google-photos': 'rows',
   'arcafold-vs-ente': 'rows',
   'arcafold-vs-proton-drive': 'rows',
+  security: 'shield',
 };
 
 /** The side-by-side, and where the other service's facts came from. */
@@ -64,7 +65,7 @@ function ComparisonTable({ comparison }: { comparison: Comparison }) {
   );
 }
 
-/** A link to the landing page's sections stays a plain link; app paths go through the router. */
+/** App paths go through the router; landing page sections and email addresses stay plain links. */
 function SiteLink({ link, className }: { link: FeatureLink; className: string }) {
   const content = (
     <>
@@ -72,7 +73,7 @@ function SiteLink({ link, className }: { link: FeatureLink; className: string })
       <Icon name="arrow-right" size={16} />
     </>
   );
-  return link.href.includes('#') ? (
+  return link.href.includes('#') || !link.href.startsWith('/') ? (
     <a href={link.href} className={className}>
       {content}
     </a>

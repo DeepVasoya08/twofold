@@ -27,6 +27,7 @@ describe('prerender', () => {
       'arcafold-vs-google-photos.html',
       'arcafold-vs-ente.html',
       'arcafold-vs-proton-drive.html',
+      'security.html',
       'sitemap.xml',
       'robots.txt',
       '.well-known/security.txt',

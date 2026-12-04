@@ -85,6 +85,7 @@ test.describe('without JavaScript, as a crawler sees it', () => {
       ['/arcafold-vs-google-photos', 'Arcafold vs Google Photos'],
       ['/arcafold-vs-ente', 'Arcafold vs Ente Photos'],
       ['/arcafold-vs-proton-drive', 'Arcafold vs Proton Drive for photos'],
+      ['/security', 'How Arcafold keeps your photos private'],
     ] as const;
     for (const [path, heading] of guides) {
       const response = await page.goto(path);
@@ -145,6 +146,7 @@ test('robots.txt and the sitemap list the public pages', async ({ request }) => 
     '/arcafold-vs-google-photos',
     '/arcafold-vs-ente',
     '/arcafold-vs-proton-drive',
+    '/security',
   ]) {
     expect(sitemap).toMatch(new RegExp(`<loc>https?://[^<]+${path}</loc>`));
   }
@@ -262,6 +264,23 @@ test('the landing page leads to the guides, and a guide leads on to sign-up', as
 
   await page.getByRole('main').getByRole('link', { name: 'Get started' }).first().click();
   await expect(page).toHaveURL(/\/signup$/);
+});
+
+test('the landing page and footer lead to the security page', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('link', { name: 'How we keep it secure' }).click();
+  await expect(page).toHaveURL(/\/security$/);
+  await expect(page).toHaveTitle('Security: how Arcafold encrypts your photos · Arcafold');
+  await expect(page.getByRole('link', { name: 'Email us' })).toHaveAttribute(
+    'href',
+    /^mailto:.+@.+/,
+  );
+
+  await page.goto('/hidden-photo-vault');
+  await page.getByRole('contentinfo').getByRole('link', { name: 'Security' }).click();
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'How Arcafold keeps your photos private' }),
+  ).toBeVisible();
 });
 
 test('a comparison page shows the table and where the other service is better', async ({

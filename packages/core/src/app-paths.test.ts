@@ -22,7 +22,7 @@ describe('isAppPath', () => {
   it.each([
     '/blog',
     '/pricing',
-    '/security',
+    '/careers',
     '/photos/kyoto',
     `/photos/${NAME}/extra`,
     '/join/short',
