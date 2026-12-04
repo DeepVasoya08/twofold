@@ -376,7 +376,7 @@ const pages: readonly Omit<FeaturePage, 'path'>[] = [
           arcafold: 'A separate private space with its own password',
           other: 'Locked Folder',
         },
-        { label: 'Videos', arcafold: 'Not yet', other: 'Yes' },
+        { label: 'Videos', arcafold: 'Upcoming', other: 'Yes' },
         {
           label: 'Storage before paying',
           arcafold: '1 GB',
@@ -445,7 +445,7 @@ const pages: readonly Omit<FeaturePage, 'path'>[] = [
           arcafold: 'Yes, in Files',
           other: 'In Ente Locker, a separate app',
         },
-        { label: 'Videos', arcafold: 'Not yet', other: 'Yes' },
+        { label: 'Videos', arcafold: 'Upcoming', other: 'Yes' },
         { label: 'Storage before paying', arcafold: '1 GB', other: '10 GB' },
         { label: 'Family plan', arcafold: 'No', other: 'Yes, up to 6 people' },
         { label: 'Public share links', arcafold: 'No, invites only', other: 'Yes' },
@@ -499,7 +499,7 @@ const pages: readonly Omit<FeaturePage, 'path'>[] = [
           arcafold: 'Yes, on your device',
           other: 'Filters and a timeline',
         },
-        { label: 'Videos', arcafold: 'Not yet', other: 'Yes' },
+        { label: 'Videos', arcafold: 'Upcoming', other: 'Yes' },
         { label: 'Storage before paying', arcafold: '1 GB', other: '5 GB' },
         {
           label: 'Comes with',
