@@ -6,6 +6,7 @@ import {
   firstProblem,
   moveLabel,
   nameError,
+  passwordInputProps,
   signInError,
   signUpErrors,
   strengthTone,
@@ -89,5 +90,19 @@ describe('nameError', () => {
 describe('KEEP_FROM_AUTOFILL', () => {
   it('keeps a box out of Android’s autofill altogether, rather than only hinting', () => {
     expect(KEEP_FROM_AUTOFILL).toEqual({ autoComplete: 'off', importantForAutofill: 'no' });
+  });
+});
+
+describe('passwordInputProps', () => {
+  it('hides a password as dots, with no autocorrect', () => {
+    expect(passwordInputProps(false)).toEqual({ secureTextEntry: true, autoCorrect: false });
+  });
+
+  it('keeps a shown password a password box, so keyboards do not learn it', () => {
+    expect(passwordInputProps(true)).toEqual({
+      secureTextEntry: false,
+      autoCorrect: false,
+      keyboardType: 'visible-password',
+    });
   });
 });
