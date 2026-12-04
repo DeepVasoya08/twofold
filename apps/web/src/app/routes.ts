@@ -1,3 +1,5 @@
+import { FEATURE_SLUGS } from '../site/features';
+import type { FeatureSlug } from '../site/features';
 import { idNamed, nameFor } from './addresses';
 
 /**
@@ -11,6 +13,8 @@ export type Route =
   | { name: 'terms' }
   /** Answers to common questions, including where plans are bought. */
   | { name: 'help' }
+  /** A page about one thing people search for, like a hidden photo vault (`site/features.ts`). */
+  | { name: 'feature'; slug: FeatureSlug }
   /** Raising a support ticket, reached from an answer that didn't help (or a search with none). */
   | { name: 'support-ticket' }
   | { name: 'signup' }
@@ -67,6 +71,7 @@ export const paths = {
   privacy: '/privacy',
   terms: '/terms',
   help: '/help',
+  feature: (slug: FeatureSlug) => `/${slug}`,
   /** `topic` fills in the form; `from` is the answer that didn't help, left out of suggestions. */
   supportTicket: (topic?: string, from?: string) => {
     const params = new URLSearchParams();
@@ -171,6 +176,9 @@ const staticRoutes: Record<string, Route> = {
   '/settings/share': { name: 'share', albumId: null },
   '/join': { name: 'join-code' },
   '/lab/speed': { name: 'speed-test' },
+  ...Object.fromEntries(
+    FEATURE_SLUGS.map((slug): [string, Route] => [`/${slug}`, { name: 'feature', slug }]),
+  ),
 };
 
 /** What every name in an address looks like (see `addresses.ts`). */

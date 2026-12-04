@@ -402,6 +402,10 @@ export function Welcome() {
                   'Move photos into the private space whenever you like.',
                 ]}
               />
+              <Link to={paths.feature('hidden-photo-vault')} className="story__more">
+                How the private space works
+                <Icon name="arrow-right" size={16} />
+              </Link>
             </div>
             <SpacesIllustration />
           </div>

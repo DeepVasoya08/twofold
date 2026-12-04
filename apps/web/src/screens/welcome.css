@@ -279,6 +279,24 @@
   gap: 18px;
 }
 
+/* A "read more" link under a story's points */
+.story__more {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--accent-text);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.story__more:hover {
+  text-decoration: underline;
+}
+
+.night .story__more {
+  color: #8c9cff;
+}
+
 /* The private space: a night section, like the app's private space */
 
 .night {

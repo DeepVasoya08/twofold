@@ -75,6 +75,26 @@ test.describe('without JavaScript, as a crawler sees it', () => {
     );
   });
 
+  test('each guide page is prerendered with its own title and heading', async ({ page }) => {
+    const guides = [
+      ['/hidden-photo-vault', 'A hidden photo vault that’s backed up'],
+      ['/move-from-google-photos', 'Move from Google Photos'],
+      ['/move-from-icloud', 'Move from iCloud and Apple Photos'],
+      ['/store-id-documents', 'Keep ID documents encrypted, and easy to find'],
+    ] as const;
+    for (const [path, heading] of guides) {
+      const response = await page.goto(path);
+      expect(response?.status(), path).toBe(200);
+      await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
+      await expect(page.getByRole('heading', { level: 2, name: 'Good to know' })).toBeVisible();
+      await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+        'href',
+        new RegExp(`${path}$`),
+      );
+      await expect(page.locator('meta[name="robots"]')).toHaveCount(0);
+    }
+  });
+
   test('app screens get the plain shell, kept out of search results', async ({ page }) => {
     const res = await page.goto('/photos');
 
@@ -108,7 +128,16 @@ test('robots.txt and the sitemap list the public pages', async ({ request }) => 
   expect(robots).toMatch(/Sitemap: https?:\/\/.+\/sitemap\.xml/);
 
   const sitemap = await (await request.get('/sitemap.xml')).text();
-  for (const path of ['/', '/privacy', '/terms', '/help']) {
+  for (const path of [
+    '/',
+    '/privacy',
+    '/terms',
+    '/help',
+    '/hidden-photo-vault',
+    '/move-from-google-photos',
+    '/move-from-icloud',
+    '/store-id-documents',
+  ]) {
     expect(sitemap).toMatch(new RegExp(`<loc>https?://[^<]+${path}</loc>`));
   }
 });
@@ -206,4 +235,23 @@ test('the FAQ opens', async ({ page }) => {
 
   await page.getByText('What happens if I forget my password?').click();
   await expect(page.getByText(/There’s no password reset/)).toBeVisible();
+});
+
+test('the landing page leads to the guides, and a guide leads on to sign-up', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('link', { name: 'How the private space works' }).click();
+  await expect(page).toHaveURL(/\/hidden-photo-vault$/);
+  await expect(page).toHaveTitle('Hidden photo vault with a second password · Arcafold');
+
+  await page
+    .getByRole('contentinfo')
+    .getByRole('link', { name: 'Move from Google Photos' })
+    .click();
+  await expect(page).toHaveURL(/\/move-from-google-photos$/);
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Move from Google Photos' }),
+  ).toBeVisible();
+
+  await page.getByRole('main').getByRole('link', { name: 'Get started' }).first().click();
+  await expect(page).toHaveURL(/\/signup$/);
 });
