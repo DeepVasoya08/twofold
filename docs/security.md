@@ -460,8 +460,14 @@ Decided by Deepu on 2026-12-03 (`apps/api/src/account-deletion.ts`). Deleting wa
 - **Erasing.** The hourly check erases an account once its date passes: every space linked
   to it (private ones included) with all photos, files, albums and sharing; storage goes
   back to members who added photos there (by `photos.uploader`); the memberships it
-  joined end; then the account, its counters, and a goodbye email. Photos it added to
-  someone else's library stay there.
+  joined end; then the account, its counters, and a goodbye email. Photos it added to a
+  library it was still a member of stay there and become that library owner's (Deepu,
+  2026-12-04): their uploader link is sealed again naming the owner, their refund tag goes
+  (so deleting one gives the storage to the owner), and their storage moves to the owner's
+  counters, which may put the owner over their limit. Otherwise nobody would pay for them,
+  and throwaway accounts could hand someone free storage. Photos added to a library it had
+  already left can't be found (that would mean opening every photo's link), so they stay
+  counted against nobody.
 - **Left behind.** A space never used since owner links began, and not opened on the
   device at deletion, has no link, so it can't be found; it stays as ciphertext nobody can
   open. Backups keep encrypted copies up to 30 days ([backups.md](backups.md)).

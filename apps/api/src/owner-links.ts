@@ -55,6 +55,19 @@ export async function sealUploader(
   return sealOwnerLink(key, photoContext(blob), JSON.stringify({ a: accountId, t: now }));
 }
 
+/** The account a space's owner link names, or null if it has none. */
+export async function ownerOfSpace(
+  db: D1Database,
+  key: OwnerLinkKey,
+  space: string,
+): Promise<string | null> {
+  const row = await db
+    .prepare('SELECT sealed FROM space_owners WHERE space = ?')
+    .bind(space)
+    .first<{ sealed: string }>();
+  return row ? openOwnerLink(key, SPACE_CONTEXT, row.sealed) : null;
+}
+
 /** How many links one database read takes. */
 const PAGE = 500;
 
