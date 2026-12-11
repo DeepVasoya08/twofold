@@ -317,3 +317,38 @@ test('a comparison page shows the table and where the other service is better', 
   await expect(table.getByRole('columnheader', { name: 'Google Photos' })).toBeVisible();
   await expect(table.getByRole('rowheader', { name: 'Videos' })).toBeVisible();
 });
+
+test('the landing page shows encryption at a glance, and the compare slider works on a phone', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 800 });
+  await page.goto('/');
+
+  const steps = page.locator('.seal__steps');
+  await expect(steps.getByText('Locked on your phone')).toBeVisible();
+  await expect(steps.getByText('We only hold noise')).toBeVisible();
+  await expect(steps.getByText('Opened only by you')).toBeVisible();
+
+  const slider = page.getByRole('slider', { name: 'Slide to compare' });
+  await slider.scrollIntoViewIfNeeded();
+  await expect(slider).toHaveValue('50');
+  await slider.fill('10');
+  await expect(slider).toHaveValue('10');
+  await expect(page.locator('.compare__view')).toHaveAttribute('style', /--pos: ?10%/);
+
+  // Dragging across the picture moves the divider too.
+  const view = page.getByRole('img', { name: /scrambled files with random names/ });
+  const box = await view.boundingBox();
+  if (!box) throw new Error('compare picture not laid out');
+  await page.mouse.move(box.x + box.width * 0.2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.8, box.y + box.height / 2);
+  await page.mouse.up();
+  await expect(slider).toHaveValue('80');
+
+  // Nothing on the page is wider than the phone.
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow).toBe(0);
+});

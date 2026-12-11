@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { landscapeDataUri, landscapeSvg, paletteNames } from './art';
+import {
+  landscapeDataUri,
+  landscapeSvg,
+  noiseDataUri,
+  noiseSvg,
+  paletteNames,
+  storedName,
+} from './art';
 import { initialAlbums, initialPhotos } from './data';
 
 describe('landscapeSvg', () => {
@@ -34,5 +41,24 @@ describe('mock data', () => {
     for (const photo of initialPhotos) {
       for (const id of photo.albumIds) expect(albumIds.has(id)).toBe(true);
     }
+  });
+});
+
+describe('noiseSvg', () => {
+  it('is deterministic for a seed and draws one square per cell', () => {
+    expect(noiseSvg(7)).toBe(noiseSvg(7));
+    expect(noiseSvg(7)).not.toBe(noiseSvg(8));
+    expect(noiseSvg(7, 6).match(/<rect /g)).toHaveLength(36);
+  });
+
+  it('encodes as a data URI the CSP allows', () => {
+    expect(noiseDataUri(1)).toMatch(/^data:image\/svg\+xml;/);
+  });
+});
+
+describe('storedName', () => {
+  it('looks like a shortened random hex name and is stable for a seed', () => {
+    expect(storedName(3)).toMatch(/^[0-9a-f]{4}…[0-9a-f]{4}$/);
+    expect(storedName(3)).toBe(storedName(3));
   });
 });

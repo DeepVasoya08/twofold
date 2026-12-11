@@ -3,6 +3,8 @@ import { paths } from '../app/routes';
 import { Avatar, LockBadge, LogoMark } from '../components/Brand';
 import { Icon } from '../components/Icon';
 import type { IconName } from '../components/Icon';
+import { SealDemo } from '../components/SealDemo';
+import { SeeCompare } from '../components/SeeCompare';
 import { SiteFooter, SiteHeader } from '../components/SiteChrome';
 import { landscapeDataUri } from '../mock/art';
 import type { Palette } from '../mock/art';
@@ -22,25 +24,6 @@ import './welcome.css';
 function art(seed: number, palette: Palette, width = 800, height = 800): string {
   return landscapeDataUri({ seed, palette, width, height });
 }
-
-/** The phone app's library in the hero: small tiles, so they stay light. */
-const phonePhotos = [
-  art(11, 'dusk', 200, 200),
-  art(23, 'dawn', 200, 200),
-  art(37, 'forest', 200, 200),
-  art(41, 'sunset', 200, 200),
-  art(53, 'ocean', 200, 200),
-  art(61, 'golden', 200, 200),
-  art(67, 'ocean', 200, 200),
-  art(71, 'dawn', 200, 200),
-  art(73, 'forest', 200, 200),
-  art(79, 'sunset', 200, 200),
-  art(83, 'desert', 200, 200),
-  art(89, 'golden', 200, 200),
-];
-
-/** The big arch window beside the headline. */
-const heroArch = art(113, 'sunset', 760, 1000);
 
 const libraryPhotos = [
   art(61, 'golden'),
@@ -163,46 +146,7 @@ function Hero() {
         </div>
       </div>
 
-      <div className="hero-art" aria-hidden="true">
-        <figure className="hero-art__arch">
-          <img src={heroArch} alt="" />
-          <span className="hero-art__sticker">
-            <Icon name="lock" size={14} /> Only you
-          </span>
-        </figure>
-        <div className="phone-frame">
-          <div className="phone-frame__screen">
-            <span className="phone-frame__top">
-              <LogoMark size={16} />
-              Library
-            </span>
-            <span className="phone-frame__search">
-              <Icon name="search" size={11} />
-              Search photos, places, people
-            </span>
-            <span className="phone-frame__month">November</span>
-            <span className="phone-frame__grid">
-              {phonePhotos.map((src) => (
-                <img key={src} src={src} alt="" />
-              ))}
-            </span>
-            <span className="phone-frame__tabs">
-              <span className="phone-frame__tab phone-frame__tab--on">
-                <Icon name="photos" size={11} />
-              </span>
-              <span className="phone-frame__tab">
-                <Icon name="albums" size={11} />
-              </span>
-              <span className="phone-frame__tab">
-                <Icon name="file" size={11} />
-              </span>
-              <span className="phone-frame__tab">
-                <Icon name="person" size={11} />
-              </span>
-            </span>
-          </div>
-        </div>
-      </div>
+      <SealDemo />
     </section>
   );
 }
@@ -450,6 +394,7 @@ export function Welcome() {
               <span className="eyebrow">How it works</span>
               <h2 className="section-title">Encrypted before it leaves your device.</h2>
             </div>
+            <SeeCompare />
             <ol className="how__steps">
               {steps.map((step, index) => (
                 <li key={step.title} className="how__step">

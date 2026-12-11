@@ -164,3 +164,46 @@ export function landscapeSvg({ seed, palette, width, height }: ArtOptions): stri
 export function landscapeDataUri(options: ArtOptions): string {
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(landscapeSvg(options))}`;
 }
+
+/** The colours of the scrambled squares that stand for an encrypted file. */
+const noiseColors = [
+  '#1d2a6b',
+  '#2f4bf0',
+  '#7d8fff',
+  '#3a3f55',
+  '#9aa8ff',
+  '#5b6080',
+  '#c7ccf2',
+  '#252a40',
+];
+
+/**
+ * A grid of scrambled squares: how an encrypted photo looks to anyone without its key.
+ * Illustration only, drawn from a seed so prerendering matches.
+ */
+export function noiseSvg(seed: number, cells = 8): string {
+  const rand = prng(seed);
+  const parts = [
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${String(cells)} ${String(cells)}" preserveAspectRatio="none" shape-rendering="crispEdges">`,
+  ];
+  for (let y = 0; y < cells; y++) {
+    for (let x = 0; x < cells; x++) {
+      const color = noiseColors[Math.floor(rand() * noiseColors.length)] ?? '#1d2a6b';
+      parts.push(`<rect x="${String(x)}" y="${String(y)}" width="1" height="1" fill="${color}"/>`);
+    }
+  }
+  parts.push('</svg>');
+  return parts.join('');
+}
+
+export function noiseDataUri(seed: number, cells = 8): string {
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(noiseSvg(seed, cells))}`;
+}
+
+/** A made-up stored file name, like the random names the server keeps (e.g. "9f3c…a1e2"). */
+export function storedName(seed: number): string {
+  const rand = prng(seed);
+  const hex = (count: number) =>
+    Array.from({ length: count }, () => Math.floor(rand() * 16).toString(16)).join('');
+  return `${hex(4)}…${hex(4)}`;
+}

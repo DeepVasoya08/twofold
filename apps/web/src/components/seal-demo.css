@@ -1,0 +1,442 @@
+/*
+ * The hero's encryption animation (SealDemo). Mobile first: three small stations in a row
+ * that grow with the column. The still frame (no animation) is the finished story, so
+ * reduced motion and the prerendered page both make sense without it.
+ */
+
+.seal {
+  display: grid;
+  gap: 22px;
+  width: 100%;
+  max-width: 560px;
+  margin: 0;
+}
+
+.seal__stage {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  column-gap: 6%;
+  align-items: center;
+}
+
+.seal__line {
+  position: absolute;
+  top: 50%;
+  right: 14.67%;
+  left: 14.67%;
+  border-top: 2px dashed var(--border-strong);
+}
+
+.seal__phone,
+.seal__laptop,
+.seal__server {
+  position: relative;
+  z-index: 1;
+}
+
+.seal__phone,
+.seal__laptop {
+  display: grid;
+  place-items: center;
+  border: 5px solid #15171c;
+  background: #f6f6f3;
+  color: #15171c;
+  box-shadow: var(--shadow-lg);
+}
+
+.seal__phone {
+  aspect-ratio: 9 / 17;
+  border-radius: 20px;
+}
+
+.seal__laptop {
+  aspect-ratio: 4 / 3;
+  border-radius: 10px 10px 4px 4px;
+}
+
+.seal__laptop::after {
+  position: absolute;
+  right: -10%;
+  bottom: -14px;
+  left: -10%;
+  height: 7px;
+  border-radius: 0 0 8px 8px;
+  background: var(--border-strong);
+  content: '';
+}
+
+.seal__label {
+  position: absolute;
+  top: 7%;
+  right: 4px;
+  left: 4px;
+  font-size: 9px;
+  font-weight: 600;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.seal__label--dark {
+  position: static;
+  color: #9aa8ff;
+  text-align: left;
+}
+
+.seal__photo {
+  position: relative;
+  width: 76%;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 10px;
+}
+
+.seal__laptop .seal__photo {
+  width: 46%;
+  margin-top: 8%;
+  border-radius: 6px;
+}
+
+.seal__photo img,
+.seal__packet img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.seal__lock {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin: -16px 0 0 -16px;
+  border-radius: 50%;
+  background: #2f4bf0;
+  color: #fff;
+  box-shadow: 0 4px 12px rgb(15 21 48 / 35%);
+}
+
+.seal__server {
+  display: grid;
+  gap: 6px;
+  padding: 10px 7px;
+  border: 1px solid rgb(255 255 255 / 8%);
+  border-radius: 12px;
+  background: #0f1530;
+  color: #e6e8f5;
+  box-shadow: var(--shadow-lg);
+}
+
+.seal__row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 5px;
+  padding: 3px;
+  border-radius: 6px;
+}
+
+.seal__row img {
+  width: 18px;
+  height: 18px;
+  border-radius: 3px;
+}
+
+.seal__name {
+  overflow: hidden;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 9px;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.seal__name small {
+  display: none;
+  color: #8f96b8;
+}
+
+.seal__packet {
+  position: absolute;
+  z-index: 2;
+  top: 50%;
+  left: 14.67%;
+  width: 10%;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 8px;
+  box-shadow: 0 8px 20px rgb(15 21 48 / 35%);
+  opacity: 0;
+  transform: translate(-50%, -50%);
+}
+
+.seal__steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.seal__step {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+}
+
+.seal__step strong {
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.seal__step span {
+  display: none;
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+@media (min-width: 480px) {
+  .seal__label {
+    font-size: 11px;
+  }
+
+  .seal__label--dark {
+    font-size: 12px;
+  }
+
+  .seal__server {
+    padding: 14px 10px;
+  }
+
+  .seal__row img {
+    width: 24px;
+    height: 24px;
+  }
+
+  .seal__name {
+    font-size: 11px;
+  }
+
+  .seal__name small {
+    display: block;
+    font-size: 10px;
+  }
+
+  .seal__lock {
+    width: 40px;
+    height: 40px;
+    margin: -20px 0 0 -20px;
+  }
+
+  .seal__step strong {
+    font-size: 15px;
+  }
+
+  .seal__step span {
+    display: block;
+  }
+}
+
+@media (min-width: 861px) {
+  .seal {
+    justify-self: center;
+  }
+
+  .seal__phone {
+    border-width: 7px;
+    border-radius: 28px;
+  }
+}
+
+/* The loop: lock, scramble, carry to the server, carry on, open. Nine seconds. */
+@media (prefers-reduced-motion: no-preference) {
+  .seal__img--phone {
+    animation: seal-phone 9s infinite;
+  }
+
+  .seal__lock {
+    animation: seal-lock 9s infinite;
+  }
+
+  .seal__packet {
+    animation: seal-packet 9s infinite;
+  }
+
+  .seal__row:first-of-type {
+    animation: seal-row 9s infinite;
+  }
+
+  .seal__img--laptop {
+    animation: seal-laptop 9s infinite;
+  }
+
+  .seal__step:nth-child(1) {
+    animation: seal-step-1 9s infinite;
+  }
+
+  .seal__step:nth-child(2) {
+    animation: seal-step-2 9s infinite;
+  }
+
+  .seal__step:nth-child(3) {
+    animation: seal-step-3 9s infinite;
+  }
+}
+
+@keyframes seal-phone {
+  0%,
+  12% {
+    opacity: 1;
+  }
+
+  22%,
+  92% {
+    opacity: 0;
+  }
+
+  97%,
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes seal-lock {
+  0%,
+  8% {
+    opacity: 0;
+    transform: scale(0);
+  }
+
+  13%,
+  24% {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  30%,
+  100% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+
+@keyframes seal-packet {
+  0%,
+  21% {
+    left: 14.67%;
+    opacity: 0;
+  }
+
+  23% {
+    left: 14.67%;
+    opacity: 1;
+  }
+
+  42% {
+    left: 50%;
+    opacity: 1;
+  }
+
+  47%,
+  54% {
+    left: 50%;
+    opacity: 0;
+  }
+
+  56% {
+    left: 50%;
+    opacity: 1;
+  }
+
+  74% {
+    left: 85.33%;
+    opacity: 1;
+  }
+
+  79%,
+  100% {
+    left: 85.33%;
+    opacity: 0;
+  }
+}
+
+@keyframes seal-row {
+  0%,
+  42%,
+  64%,
+  100% {
+    background: transparent;
+  }
+
+  46%,
+  56% {
+    background: rgb(125 143 255 / 30%);
+  }
+}
+
+@keyframes seal-laptop {
+  0%,
+  78% {
+    opacity: 0;
+  }
+
+  86%,
+  92% {
+    opacity: 1;
+  }
+
+  97%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes seal-step-1 {
+  0%,
+  8%,
+  40%,
+  100% {
+    opacity: 0.45;
+  }
+
+  12%,
+  34% {
+    opacity: 1;
+  }
+}
+
+@keyframes seal-step-2 {
+  0%,
+  38%,
+  66%,
+  100% {
+    opacity: 0.45;
+  }
+
+  42%,
+  60% {
+    opacity: 1;
+  }
+}
+
+@keyframes seal-step-3 {
+  0%,
+  70%,
+  100% {
+    opacity: 0.45;
+  }
+
+  76%,
+  94% {
+    opacity: 1;
+  }
+}

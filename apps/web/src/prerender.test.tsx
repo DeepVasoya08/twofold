@@ -45,6 +45,8 @@ describe('prerender', () => {
     expect(content).toContain('Truly private.');
     expect(content).toContain('One unlock screen. Two separate spaces.');
     expect(content).toContain('Shared with Estrella');
+    expect(content).toContain('We only hold noise');
+    expect(content).toContain('Slide to compare');
     expect(content).toContain('href="/privacy"');
     expect(content).toContain('href="/terms"');
     expect(head).toContain('<title>Private photo backup, end-to-end encrypted · Arcafold</title>');
