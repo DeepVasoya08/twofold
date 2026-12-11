@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { isDraft } from './details';
+import { isDraft, legalDetails } from './details';
 
 const complete = {
   operator: 'Example Ltd',
@@ -22,5 +22,12 @@ describe('isDraft', () => {
     const noJurisdiction = { ...complete, jurisdiction: null };
     expect(isDraft(noJurisdiction, ['operator', 'contactEmail'])).toBe(false);
     expect(isDraft(noJurisdiction, ['contactEmail', 'jurisdiction'])).toBe(true);
+  });
+});
+
+describe('legalDetails', () => {
+  it('names the service and a role address on arcafold.com, never a personal one', () => {
+    expect(legalDetails.operator).toBe('Arcafold');
+    expect(legalDetails.contactEmail).toBe('support@arcafold.com');
   });
 });

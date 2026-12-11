@@ -15,8 +15,8 @@ export interface LegalDetails {
 }
 
 export const legalDetails: LegalDetails = {
-  operator: 'Deep Vasoya',
-  contactEmail: 'deepvasoya08@gmail.com',
+  operator: 'Arcafold',
+  contactEmail: 'support@arcafold.com',
   jurisdiction: null,
   effectiveDate: '2 December 2026',
 };

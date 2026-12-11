@@ -45,6 +45,19 @@ test.describe('without JavaScript, as a crawler sees it', () => {
     await expect(page.getByText(/We don’t refund the unused part of a period/)).toBeVisible();
   });
 
+  test('the legal pages name Arcafold and its support address, not a person', async ({ page }) => {
+    for (const path of ['/privacy', '/terms']) {
+      await page.goto(path);
+      const main = page.getByRole('main');
+      await expect(main.getByText('support@arcafold.com').first()).toBeVisible();
+      await expect(main).not.toContainText('Vasoya');
+      await expect(main).not.toContainText('@gmail.com');
+    }
+    await expect(
+      page.getByText(/agreement between you and Arcafold \(“we”, “us”\)\./),
+    ).toBeVisible();
+  });
+
   test('the landing page lists the plans and their prices', async ({ page }) => {
     await page.goto('/');
     const pricing = page.locator('#pricing');
