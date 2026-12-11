@@ -26,8 +26,7 @@ export function Terms() {
       <h2>Agreeing to these terms</h2>
       <p>
         These terms are an agreement between you and{' '}
-        <Fill field="operator" label="legal name of the operator" /> (“we”, “us”), which runs
-        Arcafold. By creating an account or using Arcafold, you agree to them and to our{' '}
+        <Fill field="operator" label="legal name of the operator" /> (“we”, “us”). By creating an account or using Arcafold, you agree to them and to our{' '}
         <Link to={paths.privacy}>Privacy Policy</Link>. If you don’t agree, please don’t use
         Arcafold.
       </p>
