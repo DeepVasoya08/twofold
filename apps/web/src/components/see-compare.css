@@ -1,0 +1,169 @@
+/*
+ * "What you see / what we store" (SeeCompare). Mobile first: three tiles a row, two rows;
+ * one row of six from 720px. --pos is where the divider sits; the default lives here so the
+ * prerendered page needs no inline style (the CSP has no 'unsafe-inline').
+ */
+
+.compare {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 22px;
+}
+
+.compare__view {
+  --pos: 50%;
+
+  position: relative;
+  overflow: hidden;
+  border-radius: 22px;
+  background: #0f1530;
+  cursor: ew-resize;
+  touch-action: pan-y;
+  user-select: none;
+}
+
+.compare__grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 48px 12px 14px;
+  list-style: none;
+}
+
+.compare__grid li {
+  position: relative;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 10px;
+}
+
+.compare__grid img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+
+.compare__grid--yours {
+  position: absolute;
+  inset: 0;
+  background: var(--bg);
+  clip-path: inset(0 calc(100% - var(--pos)) 0 0);
+}
+
+.compare__name {
+  position: absolute;
+  bottom: 6px;
+  left: 6px;
+  padding: 2px 5px;
+  border-radius: 5px;
+  background: rgb(15 21 48 / 85%);
+  color: #c7ccf2;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.compare__size {
+  display: none;
+}
+
+.compare__tag {
+  position: absolute;
+  top: 12px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.compare__tag--yours {
+  left: 12px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.compare__tag--ours {
+  right: 12px;
+  border: 1px solid #35406e;
+  background: #0f1530;
+  color: #c7ccf2;
+}
+
+.compare__handle {
+  position: absolute;
+  top: 50%;
+  left: var(--pos);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: #2f4bf0;
+  color: #fff;
+  box-shadow: 0 6px 16px rgb(15 21 48 / 35%);
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+}
+
+.compare__handle::before {
+  position: absolute;
+  z-index: -1;
+  top: -100vh;
+  bottom: -100vh;
+  left: 50%;
+  width: 3px;
+  margin-left: -1.5px;
+  background: #fff;
+  content: '';
+}
+
+.compare__control {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  color: var(--text-2);
+  font-size: 14px;
+}
+
+.compare__control span {
+  white-space: nowrap;
+}
+
+.compare__control input {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+@media (min-width: 720px) {
+  .compare__grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 12px;
+    padding: 56px 18px 18px;
+  }
+
+  .compare__size {
+    display: inline;
+  }
+
+  .compare__tag {
+    top: 14px;
+    font-size: 13px;
+  }
+
+  .compare__tag--yours {
+    left: 18px;
+  }
+
+  .compare__tag--ours {
+    right: 18px;
+  }
+}

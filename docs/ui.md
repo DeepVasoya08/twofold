@@ -577,8 +577,8 @@ photo for a moment, then fades. The maths is in `lib/zoom.ts`, the gestures in `
 ## Landing page, legal pages and SEO
 
 - The landing page (`screens/Welcome.tsx`) leads with privacy without overselling, and
-  never presents Arcafold as a couples app. It uses the Arch look: an arch-framed photo
-  beside a phone showing the library in the hero, the private space section in "night"
+  never presents Arcafold as a couples app. It uses the Arch look: the encryption
+  animation in the hero, the private space section in "night"
   navy, an "On your device" section (`#device`, "Smart search" in the nav) with cards for
   Smart search, People and Files, a compact features grid, a two-column FAQ and a cobalt
   arch to close. Its illustrations are small static copies of real screens drawn with the
@@ -586,6 +586,17 @@ photo for a moment, then fades. The maths is in `lib/zoom.ts`, the gestures in `
   an album shared with "Estrella" with the four-word check. Its
   FAQ (`site/faq.ts`) is honest about the trade-offs: no password reset, no recovery for the
   private space, 1 GB per account.
+- End-to-end encryption has to be clear at a glance (a tester took Arcafold for "just a
+  drive"), so two pictures show it before any reading. The hero's `components/SealDemo.tsx`
+  loops for nine seconds: a photo locks on a phone, turns into scrambled squares, reaches a
+  "What we store" card that lists only random names and sizes, and opens on another device,
+  with three captions in step. It is pure CSS, so it works prerendered and without
+  JavaScript; with reduced motion it shows the still, finished frame. How it works opens with
+  `components/SeeCompare.tsx`: the same six photos as you see them and as the server keeps
+  them, split by a divider you drag across the picture (touch still scrolls the page) or
+  move with a labelled slider. Its default position comes from the stylesheet and inline
+  style is set only after a move, because the CSP has no `'unsafe-inline'`. Both are mobile
+  first: three stations or tiles a row on a phone, growing with the column.
 - The phone apps aren't out yet, so the landing page says so plainly in one place: a note in
   the closing arch (`#apps`, "Apps" with a "Soon" tag in the header and footer) reads
   "Android and iPhone apps are coming soon. Get started in your browser today." The FAQ's
