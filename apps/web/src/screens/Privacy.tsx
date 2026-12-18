@@ -180,9 +180,18 @@ export function Privacy() {
         Each imported photo is encrypted on your device before it’s uploaded, so we store it but
         can’t read it, the same as photos you upload yourself. Google’s sign-in (access) token is
         kept only in your device’s memory while the import runs. It is never sent to our servers or
-        written to your browser’s storage by Arcafold. Google hands it over in a page address, which
-        your browser may keep in its history, so Arcafold revokes it at Google as soon as the import
+        saved to your device’s storage by Arcafold. On the website, Google hands it over in a page
+        address, which your browser may keep in its history; in the Android app, it comes from
+        Google’s own sign-in sheet. Either way, Arcafold revokes it at Google as soon as the import
         ends, is cancelled or Arcafold locks.
+      </p>
+      <h3>AI and machine learning</h3>
+      <p>
+        Imported photos are treated like any other photo in your library. If you have Smart search
+        or face grouping turned on, your own device runs ready-made models on them to build a search
+        index and face groups for you alone, which are encrypted on your device before they’re
+        stored. Google user data is never used to develop, improve or train any AI or machine
+        learning model, ours or anyone else’s, and it is never sent to a third-party AI service.
       </p>
       <h3>Data retention and deletion</h3>
       <p>
@@ -205,7 +214,8 @@ export function Privacy() {
         >
           Google API Services User Data Policy
         </a>
-        , including the Limited Use requirements.
+        , including the Limited Use requirements. This includes photos received from the Google
+        Photos Picker API and anything derived from them on your device.
       </p>
 
       <h2>What we don’t do</h2>

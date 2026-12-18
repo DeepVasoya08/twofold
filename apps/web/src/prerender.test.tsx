@@ -80,10 +80,12 @@ describe('prerender', () => {
       'Data sharing',
       'Data storage and protection',
       'Data retention and deletion',
+      'AI and machine learning',
     ]) {
       expect(content).toContain(`>${heading}</h`);
     }
     expect(content).toContain('including the Limited Use requirements');
+    expect(content).toContain('never used to develop, improve or train any AI');
   });
 
   it('renders each feature page with its heading, sections, notes and links', () => {
