@@ -32,5 +32,13 @@ class UploadServiceModule : Module() {
     Function("notifyFinished") { title: String, text: String ->
       UploadService.finished(context, title, text)
     }
+
+    Function("notifyBackupProblem") { title: String, text: String ->
+      UploadService.backupProblem(context, title, text)
+    }
+
+    Function("clearBackupProblem") {
+      UploadService.clearBackupProblem(context)
+    }
   }
 }
