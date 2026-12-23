@@ -1,21 +1,15 @@
-import { AppState } from 'react-native';
-
 import { restoreSessionCookie } from '@arcafold/core/api';
 
 import { BackupJob } from '../../modules/backup-job';
 import { UploadService } from '../../modules/upload-service';
 import { keptSession } from '../session/kept-session';
+import { alertText, blockFor, shouldAlert } from './backup-alert';
+import type { BackupBlock } from './backup-alert';
+import { alertedBlock, keepAlertedBlock } from './alerted';
 import { backUpKept } from './backup-runner';
 import { keptBackup } from './backup-state';
 import { saveLastRun } from './last-run';
 import { canSeePhotos } from './photo-permission';
-
-/** What the notification says after a backup in the background. */
-export function backedUpText(added: number): string {
-  return added === 1
-    ? '1 new photo was backed up to your library.'
-    : `${String(added)} new photos were backed up to your library.`;
-}
 
 /**
  * The "ArcafoldBackup" task Android's job runs (modules/backup-job), with Arcafold open,
@@ -44,22 +38,43 @@ async function backUpInBackground(): Promise<void> {
     BackupJob.cancel();
     return;
   }
-  const gaveUp = (problem: string) =>
-    saveLastRun({ at: Date.now(), by: 'background', added: 0, skipped: 0, problem });
+  const gaveUp = async (problem: string, block: BackupBlock) => {
+    await saveLastRun({ at: Date.now(), by: 'background', added: 0, skipped: 0, problem });
+    await tell(block);
+  };
   if (!(await canSeePhotos())) {
-    await gaveUp('Arcafold can’t see your photos. Allow it in Android’s settings.');
+    await gaveUp(
+      'Arcafold can’t see your photos. Allow it in Android’s settings.',
+      'no-photo-access',
+    );
     return;
   }
   const cookie = await keptSession();
   if (!cookie) {
-    await gaveUp('This phone is signed out.');
+    await gaveUp('This phone is signed out.', 'signed-out');
     return;
   }
   restoreSessionCookie(cookie);
   const result = await backUpKept('background');
-  if (result && result.added > 0 && AppState.currentState !== 'active') {
-    UploadService.notifyFinished('Photos backed up', backedUpText(result.added));
+  if (!result) return;
+  if (result.error) {
+    const block = blockFor(result.error);
+    if (block) await tell(block);
+    return;
   }
+  // It worked: no notice (backup is silent), and any earlier "needs you" one is out of date.
+  if ((await alertedBlock()) !== null) {
+    await keepAlertedBlock(null);
+    UploadService.clearBackupProblem();
+  }
+}
+
+/** Posts the "backup needs you" notice for a block, unless it was already posted. */
+async function tell(block: BackupBlock): Promise<void> {
+  if (!shouldAlert(block, await alertedBlock())) return;
+  const { title, text } = alertText(block);
+  UploadService.notifyBackupProblem(title, text);
+  await keepAlertedBlock(block);
 }
 
 /** Sets the jobs again at launch, in case Android dropped them; stops them if backup is off. */

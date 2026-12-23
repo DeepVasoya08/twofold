@@ -7,7 +7,9 @@ import { setUpUploadOnly, turnOffUploadOnly } from '@arcafold/core/upload/upload
 
 import { BackupJob } from '../../modules/backup-job';
 import { PhotoLibrary } from '../../modules/memory-image';
+import { UploadService } from '../../modules/upload-service';
 import { useAccount } from '../session/account';
+import { keepAlertedBlock } from './alerted';
 import { backUpKept, stopBackupRun } from './backup-runner';
 import { keepBackup, keptBackup } from './backup-state';
 import type { BackupState } from './backup-state';
@@ -24,12 +26,21 @@ export type BackupStatus =
 export const NO_PHOTO_ACCESS =
   'Arcafold needs to see all your photos to back them up. Allow it in Android’s settings.';
 
-/** Asks (from Android 13) to post the notification that says photos were backed up. */
+/**
+ * Asks (from Android 13) to post notifications. Backup itself is silent; this is only so it
+ * can say when it has stopped and needs the person (storage full, no photo access).
+ */
 async function askToNotify(): Promise<void> {
   if (Platform.OS !== 'android' || Platform.Version < 33) return;
   const permission = PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS;
   if (await PermissionsAndroid.check(permission)) return;
   await PermissionsAndroid.request(permission).catch(() => undefined);
+}
+
+/** Drops any "backup needs you" notice: backup was set up again, or turned off. */
+async function forgetBackupProblem(): Promise<void> {
+  await keepAlertedBlock(null);
+  if (Platform.OS === 'android') UploadService.clearBackupProblem();
 }
 
 /**
@@ -72,6 +83,7 @@ export function useBackup(session: Session, onAdded: () => void) {
       const upload = await setUpUploadOnly(session.opened.space);
       const state: BackupState = { ...upload, lastId, mobileData: false };
       await keepBackup(state);
+      await forgetBackupProblem();
       BackupJob.schedule(state.mobileData);
       setKept(state);
     } catch (error) {
@@ -88,6 +100,7 @@ export function useBackup(session: Session, onAdded: () => void) {
     BackupJob.cancel();
     await turnOffUploadOnly(session.opened.space, kept.tokenId).catch(() => undefined);
     await keepBackup(null);
+    await forgetBackupProblem();
     forgetLastRun();
     setKept(null);
     setLast(null);
@@ -121,6 +134,7 @@ export function useBackup(session: Session, onAdded: () => void) {
       return;
     }
     if (result.added > 0) onAdded();
+    if (!result.error) await forgetBackupProblem();
     setStatus(
       result.error
         ? { kind: 'failed', message: errorMessage(result.error) }

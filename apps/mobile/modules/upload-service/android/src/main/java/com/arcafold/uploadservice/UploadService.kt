@@ -66,8 +66,10 @@ class UploadService : Service() {
     const val EXTRA_TOTAL = "total"
     private const val PROGRESS_CHANNEL = "arcafold-upload-progress"
     private const val DONE_CHANNEL = "arcafold-upload-done"
+    private const val BACKUP_PROBLEM_CHANNEL = "arcafold-backup-problem"
     private const val PROGRESS_ID = 4201
     private const val DONE_ID = 4202
+    private const val BACKUP_PROBLEM_ID = 4203
     private const val MAX_WAKE_MS = 2L * 60 * 60 * 1000
 
     private fun channels(context: Context) {
@@ -79,6 +81,15 @@ class UploadService : Service() {
       // Default importance: low-importance notifications were silent and hidden on Samsung.
       manager.createNotificationChannel(
         NotificationChannel(DONE_CHANNEL, "Uploads finished", NotificationManager.IMPORTANCE_DEFAULT),
+      )
+      // Automatic backup is silent when it works; this channel is only for when it has
+      // stopped and needs the person (storage full, no photo access, signed out).
+      manager.createNotificationChannel(
+        NotificationChannel(
+          BACKUP_PROBLEM_CHANNEL,
+          "Backup needs you",
+          NotificationManager.IMPORTANCE_DEFAULT,
+        ),
       )
     }
 
@@ -106,21 +117,37 @@ class UploadService : Service() {
         .build()
     }
 
-    /** A one-off notification that the uploads finished, replacing any earlier one. */
+    /** A one-off notification that the uploads you picked finished, replacing any earlier one. */
     fun finished(context: Context, title: String, text: String) {
+      post(context, DONE_CHANNEL, DONE_ID, title, text, android.R.drawable.stat_sys_upload_done)
+    }
+
+    /** Says automatic backup stopped and needs the person, replacing any earlier such notice. */
+    fun backupProblem(context: Context, title: String, text: String) {
+      post(context, BACKUP_PROBLEM_CHANNEL, BACKUP_PROBLEM_ID, title, text, android.R.drawable.stat_sys_warning)
+    }
+
+    /** Takes down the backup notice once backup works again. */
+    fun clearBackupProblem(context: Context) {
+      val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+      manager.cancel(BACKUP_PROBLEM_ID)
+    }
+
+    private fun post(context: Context, channel: String, id: Int, title: String, text: String, icon: Int) {
       channels(context)
       val notification =
-        NotificationCompat.Builder(context, DONE_CHANNEL)
+        NotificationCompat.Builder(context, channel)
           .setContentTitle(title)
           .setContentText(text)
-          .setSmallIcon(android.R.drawable.stat_sys_upload_done)
+          .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+          .setSmallIcon(icon)
           .setAutoCancel(true)
           .apply { openApp(context)?.let { setContentIntent(it) } }
           .build()
       val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
       // Without the notification permission (Android 13+) this is quietly not shown.
       if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || manager.areNotificationsEnabled()) {
-        manager.notify(DONE_ID, notification)
+        manager.notify(id, notification)
       }
     }
   }

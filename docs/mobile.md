@@ -211,9 +211,13 @@ or a native module.
   it), so a photo the camera finishes during a run gets a run of its own. The photo list stops
   at a photo the camera is still writing (`IS_PENDING`), so it is never passed over. The task starts React Native without a screen if Arcafold is
   closed, restores the kept session (to reach the API, never the keys), and runs the same
-  backup as "Back up now" (`backup-runner.ts`, one run at a time). It posts "Photos backed
-  up" when it added any while Arcafold wasn't on screen. Being signed out (a 401) stops the
-  jobs and forgets backup. The jobs are set again at each launch while backup is on.
+  backup as "Back up now" (`backup-runner.ts`, one run at a time). Backup is silent: a run
+  that backs photos up never notifies, and the job needs no foreground service, so nothing
+  shows while it runs. Only a stop that needs the person (storage full, no photo access,
+  signed out; `backup-alert.ts`) posts one "Backup needs you" notice, on its own channel, and
+  not again for the same reason until a run works (`alerted.ts` keeps which one was posted);
+  that run, Back up now, or turning backup on or off takes it down. Offline and server errors
+  just wait for the next run. Being signed out (a 401) stops the jobs and forgets backup. The jobs are set again at each launch while backup is on.
   Each run (or a background run that gave up: no photo access, signed out) is kept as a
   time, counts and a reason in `backup-last-run.json` (`last-run.ts`; nothing about the
   photos), which Settings shows as "Last backup", and the library reloads on coming back

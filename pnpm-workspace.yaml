@@ -25,3 +25,8 @@ auditConfig:
     # reached only through dev and build tools (typescript-eslint, Expo's Metro bundler) on
     # our own glob patterns; nothing in the web app, the Worker or the phone app ships it.
     - GHSA-fc5q-39xc-vjpf
+    # plist binary-parser recursion (2026-12-23): the fix is plist 5, which is ESM-only, and
+    # simple-plist (used by xcode, used by Expo's config plugins) still requires plist 3. It
+    # is reached only at build time, when Expo edits our own iOS project files; nothing in
+    # the web app, the Worker or the phone app ships it.
+    - GHSA-rwwr-mcmf-whxp
